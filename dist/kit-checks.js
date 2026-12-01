@@ -56,6 +56,8 @@ function geometryOf(piece, budget) {
     for (const [at, body] of pack.bodies.entries()) {
         const facts = piece.facts.bodies[at];
         const trim = facts !== undefined && (piece.trim.includes(facts.sourceName) || piece.trim.includes(facts.name));
+        // The solid keeps these decoded indices for the rest of the kit check.
+        budget.remaining -= body.indices.byteLength;
         geometry.visible.push(solid(facts?.name ?? body.name, trim, body.positions, body.translation, body.indices));
         for (const node of facts?.collision?.nodes ?? []) {
             const primitive = document.json.meshes?.[node.mesh]?.primitives[0];
