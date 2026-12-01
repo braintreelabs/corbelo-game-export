@@ -47,10 +47,53 @@ static func find_manifests(folder: String) -> PackedStringArray:
 	return found
 
 
+## Do not follow a manifest link. Reading the checked length also bounds a file that grows.
+static func _manifest_bytes(path: String) -> PackedByteArray:
+	var dir := DirAccess.open(path.get_base_dir())
+	if dir == null or dir.is_link(path.get_file()):
+		return PackedByteArray()
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return PackedByteArray()
+	var length := file.get_length()
+	if length > 16 * 1024 * 1024:
+		return PackedByteArray()
+	return file.get_buffer(length)
+
+
+static func manifest_digest(path: String) -> String:
+	var bytes := _manifest_bytes(path)
+	if bytes.is_empty():
+		return ""
+	var hash := HashingContext.new()
+	hash.start(HashingContext.HASH_SHA256)
+	hash.update(bytes)
+	return hash.finish().hex_encode()
+
+
 ## Reads a manifest. Empty when the file is not a manifest of a pack.
 static func read_manifest(path: String) -> Dictionary:
+	var bytes := _manifest_bytes(path)
+	if bytes.is_empty():
+		return {}
+	var depth := 0
+	var quoted := false
+	var escaped := false
+	for c in bytes:
+		if escaped:
+			escaped = false
+		elif quoted and c == 92:
+			escaped = true
+		elif c == 34:
+			quoted = not quoted
+		elif not quoted and (c == 91 or c == 123):
+			depth += 1
+			if depth > 64:
+				return {}
+		elif not quoted and (c == 93 or c == 125):
+			depth -= 1
 	var json := JSON.new()
-	if json.parse(FileAccess.get_file_as_string(path)) != OK or not json.data is Dictionary:
+	if json.parse(bytes.get_string_from_utf8()) != OK or not json.data is Dictionary:
 		return {}
 	var manifest: Dictionary = json.data
 	if int(manifest.get("schema", 0)) != 1 or not manifest.get("name") is String or not manifest.get("files") is Array:
@@ -177,7 +220,7 @@ static func import_pack(manifest_path: String, rebuild: bool = false) -> Diction
 		report["reimported"].append_array(again)
 	_make_scenes(folder, ready, report)
 	if manifest.get("kind", "") == "kit" and manifest.get("kit") is Dictionary:
-		_update_library(folder, manifest, FileAccess.get_sha256(manifest_path), rebuild, report)
+		_update_library(folder, manifest, manifest_digest(manifest_path), rebuild, report)
 	return report
 
 

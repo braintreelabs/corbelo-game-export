@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { ASSET_BUDGETS, checkGameAsset, type AssetClass, type CheckOptions, type CheckReport } from "./checks.js";
 import { manifoldKernel, type CollisionKernel } from "./collision.js";
@@ -10,7 +10,7 @@ import { exportKitPack, type KitPackInput } from "./kit-pack.js";
 import type { KitPieceInput } from "./kit.js";
 import { exportGamePack, packToZip, type GamePack, type PackInput } from "./pack.js";
 import { readBoundedFile } from "./read-file.js";
-import { JSON_FILE_BYTES, MODEL_FILE_BYTES } from "./read-limits.js";
+import { JSON_FILE_BYTES, MODEL_FILE_BYTES, parseInputJson } from "./read-limits.js";
 import { readStl } from "./stl.js";
 import type {
   AssetBodyInput,
@@ -151,7 +151,7 @@ function readList(value: unknown, key: string, where: string, files: JobFiles, k
   const path = resolve(files.base, value);
   let list: unknown;
   try {
-    list = JSON.parse(new TextDecoder().decode(files.read(path, `${kind.what} file`)));
+    list = parseInputJson(files.read(path, `${kind.what} file`));
   } catch (error) {
     if (error instanceof GameExportError) throw error;
     refuse(kind.code, `${where} (${path}): the ${kind.what} file is not valid JSON.`);
@@ -226,7 +226,7 @@ export function runJob(jobPath: string, overrides: { glb?: string; facts?: strin
   const files = jobFiles(base, overrides.limits);
   let job: unknown;
   try {
-    job = JSON.parse(new TextDecoder().decode(files.read(jobFile, "job file")));
+    job = parseInputJson(files.read(jobFile, "job file"));
   } catch (error) {
     if (error instanceof GameExportError) throw error;
     refuse("BAD_JOB", `The job file ${jobFile} is not valid JSON: ${(error as Error).message}`);
@@ -719,6 +719,19 @@ function valueOf(argv: readonly string[], at: number, io: CliIo, what: string): 
   return value;
 }
 
+function readJobStdin(): Uint8Array {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  const buffer = Buffer.allocUnsafe(64 * 1024);
+  for (;;) {
+    const count = readSync(0, buffer, 0, Math.min(buffer.length, JSON_FILE_BYTES + 1 - size), null);
+    if (count === 0) return Buffer.concat(chunks, size);
+    size += count;
+    if (size > JSON_FILE_BYTES) refuse("BAD_JOB", "The job on standard input exceeds the byte limit.");
+    chunks.push(Buffer.from(buffer.subarray(0, count)));
+  }
+}
+
 async function packCommand(argv: readonly string[], io: CliIo): Promise<number> {
   let jobPath: string | undefined;
   const options: PackJobOptions = {};
@@ -744,10 +757,10 @@ async function packCommand(argv: readonly string[], io: CliIo): Promise<number> 
     return 2;
   }
   const fromStdin = jobPath === "-";
-  const text = new TextDecoder().decode(fromStdin ? (io.stdin ?? (() => readFileSync(0)))() : readFile(resolve(jobPath), "job file"));
+  const bytes = fromStdin ? (io.stdin ?? readJobStdin)() : readFile(resolve(jobPath), "job file");
   let job: unknown;
   try {
-    job = JSON.parse(text);
+    job = parseInputJson(bytes);
   } catch (error) {
     refuse("BAD_JOB", `The job ${fromStdin ? "on standard input" : resolve(jobPath)} is not valid JSON: ${(error as Error).message}`);
   }
@@ -776,7 +789,7 @@ function checkCommand(argv: readonly string[], io: CliIo): number {
       const value = valueOf(argv, at, io, "the path of a JSON file");
       if (value === undefined) return 2;
       try {
-        options = JSON.parse(new TextDecoder().decode(readFile(resolve(value), "options file"))) as CheckOptions;
+        options = parseInputJson(readFile(resolve(value), "options file")) as CheckOptions;
       } catch (error) {
         if (error instanceof GameExportError) throw error;
         refuse("BAD_JOB", `The options file ${resolve(value)} is not valid JSON: ${(error as Error).message}`);

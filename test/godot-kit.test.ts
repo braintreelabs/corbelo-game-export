@@ -171,6 +171,8 @@ describe.skipIf(!usable)("Godot manifest reader", () => {
     const project = newProject(true);
     try {
       const files = [{ name: "piece.glb" }];
+      let metadata: unknown = "{}[]";
+      for (let i = 0; i < 65; i++) metadata = [metadata];
       const examples = [
         { files },
         { files: [{ name: "notes.txt" }] },
@@ -178,6 +180,7 @@ describe.skipIf(!usable)("Godot manifest reader", () => {
         { files, materials: [{ name: "Stone", files: ["other.glb"] }] },
         { files, kit: { meshLibrary: { items: [{ file: "other.glb" }] } } },
         { files, name: "another-name" },
+        { files, provenance: metadata },
       ];
       const steps = examples.map((example, i): Step => {
         const name = `test${i}`;
@@ -185,7 +188,7 @@ describe.skipIf(!usable)("Godot manifest reader", () => {
         writeFileSync(join(project, file), JSON.stringify({ schema: 1, name, profile: "godot4", ...example }));
         return { do: "manifest", path: `res://${file}` };
       });
-      expect(prove(project, steps)).toEqual([true, false, false, false, false, false]);
+      expect(prove(project, steps)).toEqual([true, false, false, false, false, false, false]);
     } finally {
       rmSync(project, { recursive: true, force: true });
     }

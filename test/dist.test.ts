@@ -42,7 +42,7 @@ describe("package", () => {
     const { code } = await bundle(null);
     expect(/["']node:|\brequire\(/.test(code)).toBe(false);
     // Includes the size, path and decoded geometry checks on imported packs.
-    expect(code.length).toBeLessThan(167_000);
+    expect(code.length).toBeLessThan(167_500);
   });
 
   it("does no work when it is imported, so a bundler may drop what is not used", async () => {
@@ -65,11 +65,11 @@ describe("package", () => {
   it("charges for each larger thing only what that thing needs", async () => {
     const reader = await bundle("readPack");
     expect(used(reader.modules)).toEqual(["errors", "glb-read", "gltf", "read-limits"]);
-    expect(reader.code.length).toBeLessThan(6_000);
+    expect(reader.code.length).toBeLessThan(6_500);
     // The checks read a file: they bring no exporter, no collision and no pack.
     const checks = await bundle("checkGameAsset");
     expect(used(checks.modules)).toEqual(["checks", "errors", "glb-read", "gltf", "read-limits", "version"]);
-    expect(checks.code.length).toBeLessThan(31_000);
+    expect(checks.code.length).toBeLessThan(31_500);
     // An asset brings collision, detail levels and texture coordinates, and no checks, pack or archive.
     const asset = await bundle("exportGameAsset");
     for (const name of ["checks", "pack", "zip", "sha256", "naming", "glb-read", "stl"]) expect(asset.modules[name] ?? 0, name).toBe(0);
@@ -133,7 +133,7 @@ describe("package", () => {
     expect(used(unzip.modules)).toEqual(["errors", "read-limits", "unzip", "zip"]);
     expect(unzip.code.length).toBeLessThan(5_000);
     const verify = await bundle("verifyPack");
-    expect(used(verify.modules)).toEqual(["errors", "lock", "sha256"]);
+    expect(used(verify.modules)).toEqual(["errors", "lock", "read-limits", "sha256"]);
     expect(verify.code.length).toBeLessThan(7_000);
     const plan = await bundle("planInstall");
     expect(used(plan.modules)).toEqual(["errors", "lock"]);
@@ -144,7 +144,7 @@ describe("package", () => {
     const checks = await bundle("checkKit");
     for (const name of ["pack", "kit-pack", "blockout", "zip", "unzip", "lock", "sha256", "stl"]) expect(checks.modules[name] ?? 0, name).toBe(0);
     for (const name of ["kit", "kit-checks", "asset"]) expect(checks.modules[name], name).toBeGreaterThan(0);
-    expect(checks.code.length).toBeLessThan(112_000);
+    expect(checks.code.length).toBeLessThan(112_500);
     // A blockout is the pieces in a scene: no checks of either kind.
     const blockout = await bundle("exportBlockout");
     for (const name of ["checks", "kit-checks", "pack", "kit-pack", "zip", "unzip", "lock", "sha256", "stl"]) expect(blockout.modules[name] ?? 0, name).toBe(0);
@@ -152,6 +152,6 @@ describe("package", () => {
     // A kit pack is all of it but the readers of archives and STL, and the lock file.
     const kitPack = await bundle("exportKitPack");
     for (const name of ["stl", "unzip", "lock"]) expect(kitPack.modules[name] ?? 0, name).toBe(0);
-    expect(kitPack.code.length).toBeLessThan(141_000);
+    expect(kitPack.code.length).toBeLessThan(141_500);
   });
 });

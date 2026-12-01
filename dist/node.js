@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { ASSET_BUDGETS, checkGameAsset } from "./checks.js";
 import { manifoldKernel } from "./collision.js";
@@ -9,7 +9,7 @@ import { LOCK_FILE_NAME } from "./lock.js";
 import { exportKitPack } from "./kit-pack.js";
 import { exportGamePack, packToZip } from "./pack.js";
 import { readBoundedFile } from "./read-file.js";
-import { JSON_FILE_BYTES, MODEL_FILE_BYTES } from "./read-limits.js";
+import { JSON_FILE_BYTES, MODEL_FILE_BYTES, parseInputJson } from "./read-limits.js";
 import { readStl } from "./stl.js";
 import { packReadLimits } from "./unzip.js";
 import { VERSION } from "./version.js";
@@ -71,7 +71,7 @@ function readList(value, key, where, files, kind) {
     const path = resolve(files.base, value);
     let list;
     try {
-        list = JSON.parse(new TextDecoder().decode(files.read(path, `${kind.what} file`)));
+        list = parseInputJson(files.read(path, `${kind.what} file`));
     }
     catch (error) {
         if (error instanceof GameExportError)
@@ -162,7 +162,7 @@ export function runJob(jobPath, overrides = {}) {
     const files = jobFiles(base, overrides.limits);
     let job;
     try {
-        job = JSON.parse(new TextDecoder().decode(files.read(jobFile, "job file")));
+        job = parseInputJson(files.read(jobFile, "job file"));
     }
     catch (error) {
         if (error instanceof GameExportError)
@@ -590,6 +590,20 @@ function valueOf(argv, at, io, what) {
     }
     return value;
 }
+function readJobStdin() {
+    const chunks = [];
+    let size = 0;
+    const buffer = Buffer.allocUnsafe(64 * 1024);
+    for (;;) {
+        const count = readSync(0, buffer, 0, Math.min(buffer.length, JSON_FILE_BYTES + 1 - size), null);
+        if (count === 0)
+            return Buffer.concat(chunks, size);
+        size += count;
+        if (size > JSON_FILE_BYTES)
+            refuse("BAD_JOB", "The job on standard input exceeds the byte limit.");
+        chunks.push(Buffer.from(buffer.subarray(0, count)));
+    }
+}
 async function packCommand(argv, io) {
     let jobPath;
     const options = {};
@@ -619,10 +633,10 @@ async function packCommand(argv, io) {
         return 2;
     }
     const fromStdin = jobPath === "-";
-    const text = new TextDecoder().decode(fromStdin ? (io.stdin ?? (() => readFileSync(0)))() : readFile(resolve(jobPath), "job file"));
+    const bytes = fromStdin ? (io.stdin ?? readJobStdin)() : readFile(resolve(jobPath), "job file");
     let job;
     try {
-        job = JSON.parse(text);
+        job = parseInputJson(bytes);
     }
     catch (error) {
         refuse("BAD_JOB", `The job ${fromStdin ? "on standard input" : resolve(jobPath)} is not valid JSON: ${error.message}`);
@@ -657,7 +671,7 @@ function checkCommand(argv, io) {
             if (value === undefined)
                 return 2;
             try {
-                options = JSON.parse(new TextDecoder().decode(readFile(resolve(value), "options file")));
+                options = parseInputJson(readFile(resolve(value), "options file"));
             }
             catch (error) {
                 if (error instanceof GameExportError)

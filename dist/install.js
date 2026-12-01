@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
-import { lstatSync, mkdirSync, opendirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, opendirSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { inflateRawSync } from "node:zlib";
 import { refuse } from "./errors.js";
 import { isPackModelFile, LOCK_FILE_NAME, lockJson, lockStatus, parseLock, pinLock, planInstall, verifyPack } from "./lock.js";
+import { JSON_FILE_BYTES, MODEL_FILE_BYTES, parseInputJson } from "./read-limits.js";
 import { readBoundedFile } from "./read-file.js";
 import { packReadLimits, readZip } from "./unzip.js";
 const codeOf = (error) => error.code;
@@ -103,7 +104,7 @@ export function readPackFiles(path, requested) {
     function readMember(name) {
         if (files.length >= limits.maxEntries || limits.maxDepth < 1)
             refuse("BAD_PACK", "The pack exceeds the file count or depth limit.");
-        const bytes = readBoundedFile(join(from, name), Math.min(limits.maxFileBytes, remaining), "BAD_PACK", false);
+        const bytes = readBoundedFile(join(from, name), Math.min(limits.maxFileBytes, remaining, name.endsWith(".pack.json") ? JSON_FILE_BYTES : MODEL_FILE_BYTES), "BAD_PACK", false);
         remaining -= bytes.length;
         files.push({ name, bytes });
     }
@@ -124,7 +125,7 @@ export function readPackFiles(path, requested) {
         return files;
     let manifest;
     try {
-        manifest = JSON.parse(new TextDecoder().decode(files[0].bytes));
+        manifest = parseInputJson(files[0].bytes);
     }
     catch {
         return files;
@@ -156,7 +157,7 @@ function readLock(root) {
         return { place, lock: undefined, text: undefined };
     if (!stat.isFile())
         refuse("BAD_LOCK", `${place} is not a plain file. The lock file is never read or written through a link.`);
-    const text = new TextDecoder().decode(readFileSync(place));
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(readBoundedFile(place, JSON_FILE_BYTES, "BAD_LOCK", false));
     return { place, lock: parseLock(text), text };
 }
 /**
@@ -181,7 +182,7 @@ export function installPack(packPath, project, options = {}) {
             return refuse("OUTSIDE_PROJECT", `${path} is a link. Files are only replaced where they are plain files of the project.`);
         if (!stat.isFile())
             return refuse("FILE_IN_THE_WAY", `${path} is a folder where the pack has a file.`);
-        return sha256(readFileSync(place));
+        return stat.size > MODEL_FILE_BYTES ? "exceeds file size limit" : sha256(readBoundedFile(place, MODEL_FILE_BYTES, "BAD_PACK", false));
     };
     const { write, remove, lock: next, ...plan } = planInstall(pack, lock, present, options);
     const result = { project: root, lockFile, ...plan, ignored: pack.ignored };
@@ -222,7 +223,7 @@ function presentIn(root) {
         const stat = statOf(place);
         if (stat === undefined)
             return undefined;
-        return stat.isFile() ? sha256(readFileSync(place)) : "not a plain file";
+        return stat.isFile() && stat.size <= MODEL_FILE_BYTES ? sha256(readBoundedFile(place, MODEL_FILE_BYTES, "BAD_LOCK", false)) : "not a matching pack file";
     };
 }
 /** Compares a project with its lock file. Writes nothing. */

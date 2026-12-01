@@ -1773,7 +1773,9 @@ These are chosen, not waiting to be done.
 - The add-on imports packs written for `godot4` only, makes a kit's mesh library from full detail only, and writes a scene, a material file and a `GridMap` scene once and never again. A new detail level distance applies to a file the next time Godot imports it.
 - `install` reads archives of one part, without the 64-bit extension and without encryption, and tracks only the files a manifest lists. What an engine writes next to them, like Godot's `.import` files, is the project's own.
 - All bodies in one export, their detail levels included, must fit under the triangle limit together.
-- The whole file is built in memory. A ZIP archive holds at most 65,535 files and 4 GB, stored without compression.
+- The ZIP writer builds the archive in memory, stores files without compression and uses the ZIP32 format.
+- Readers accept STL and GLB files up to 256 MiB. GLB meshes share a 512 MiB decoded array budget across the model, with up to 65,536 mesh nodes and 65,536 primitives. JSON metadata, job descriptions and lock files accept up to 16 MiB and 64 levels of nesting.
+- Pack imports accept up to 512 MiB of archive bytes and 512 MiB of unpacked files, with 256 MiB per file, 4,096 entries and 16 path components. Each listed model or scene must be a GLB directly beside the manifest. Files referenced by a job share the total byte and file count limits. Callers can supply smaller limits when running on smaller machines.
 
 ## Develop
 

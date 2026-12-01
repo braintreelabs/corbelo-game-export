@@ -27,6 +27,7 @@ import {
 } from "../src/index.js";
 import { installPack, projectStatus, readPackFiles, runCommand, runPackJob, type CliIo, type InstallResult, type ProjectStatus } from "../src/node.js";
 import { binaryStl, box, MM_Z_UP } from "./fixtures.js";
+import { parseInputJson } from "../src/read-limits.js";
 import { corridorKit, flatBoxes } from "./kit-fixtures.js";
 
 const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
@@ -434,6 +435,26 @@ describe("planInstall and the lock file", () => {
     project.set("assets/crate/crate_small.glb", "edited");
     project.delete("assets/crate/crate_large.glb");
     expect(lockStatus(pinned, (path) => project.get(path))).toMatchObject({ ok: false, packs: [{ matches: false, counts: { same: 1, changed: 1, missing: 1 }, changed: ["assets/crate/crate_small.glb"], missing: ["assets/crate/crate_large.glb"] }] });
+  });
+
+  it("counts UTF-8 metadata bytes and ignores containers inside strings", () => {
+    const input = JSON.stringify({ note: '雪"[{}]' });
+    const bytes = text(input);
+    for (const value of [input, bytes]) {
+      expect(parseInputJson(value, bytes.length)).toEqual({ note: '雪"[{}]' });
+      expect(() => parseInputJson(value, bytes.length - 1)).toThrow(/byte limit/);
+    }
+  });
+
+  it("limits nested metadata before accepting a lock or manifest", () => {
+    const lock = planInstall(first, undefined, nothing).lock;
+    let metadata: unknown = 'brackets in quoted text []{}"';
+    for (let i = 0; i < 65; i++) metadata = [metadata];
+    const manifest = crates("r1");
+    manifest.files.at(-1)!.bytes = text(JSON.stringify({ ...manifest.manifest, provenance: metadata }));
+    expect(refusal(() => verifyPack(manifest.files)).code).toBe("BAD_PACK");
+    const packs = lock.packs.map((pack) => ({ ...pack, provenance: metadata }));
+    expect(refusal(() => parseLock(JSON.stringify({ ...lock, packs }))).code).toBe("BAD_LOCK");
   });
 
   it("keeps the installed models and manifest under the named pack folder", () => {

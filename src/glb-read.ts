@@ -1,4 +1,4 @@
-import { checkedLimit, DECODED_MODEL_BYTES, JSON_FILE_BYTES, MODEL_FILE_BYTES } from "./read-limits.js";
+import { checkedLimit, DECODED_MODEL_BYTES, JSON_FILE_BYTES, MODEL_FILE_BYTES, parseInputJson } from "./read-limits.js";
 import { refuse } from "./errors.js";
 import { EXTRAS_KEY, GLB_CHUNK_BIN, GLB_CHUNK_JSON, GLB_MAGIC, type GltfJson } from "./gltf.js";
 import type { EngineProfile } from "./profiles.js";
@@ -46,7 +46,7 @@ export function readGlb(glb: Uint8Array, maxBytes = MODEL_FILE_BYTES): GlbDocume
     if (kind === GLB_CHUNK_JSON && json === undefined) {
       if (length > JSON_FILE_BYTES) refuse("BAD_GLB", "The GLB exceeds the JSON byte limit.");
       try {
-        json = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(glb.subarray(start, start + length))) as GltfJson;
+        json = parseInputJson(glb.subarray(start, start + length)) as GltfJson;
       } catch (error) {
         refuse("BAD_GLB", `The GLB's JSON chunk cannot be read: ${(error as Error).message}`);
       }

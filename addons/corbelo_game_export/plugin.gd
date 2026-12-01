@@ -74,8 +74,8 @@ func _import_packs(again: bool) -> void:
 		return
 	_busy = true
 	for manifest in PackImporter.find_manifests("res://"):
-		var digest := FileAccess.get_sha256(manifest)
-		if not again and _done.get(manifest, "") == digest and not _stale.has(manifest):
+		var digest := PackImporter.manifest_digest(manifest)
+		if not again and _done.has(manifest) and _done[manifest] == digest and not _stale.has(manifest):
 			continue
 		var report := PackImporter.import_pack(manifest, again or _stale.has(manifest))
 		_stale.erase(manifest)

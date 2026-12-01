@@ -1,3 +1,4 @@
+import { parseInputJson } from "./read-limits.js";
 import { refuse } from "./errors.js";
 import { sha256Hex } from "./sha256.js";
 /** The lock file's name. It sits at the root of the game project. */
@@ -47,7 +48,7 @@ export function verifyPack(files) {
     const manifestName = manifestFile.name.slice(folder.length);
     let manifest;
     try {
-        manifest = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(manifestFile.bytes));
+        manifest = parseInputJson(manifestFile.bytes);
     }
     catch (error) {
         return refuse("BAD_PACK", `The manifest ${manifestName} is not valid JSON: ${error.message}`);
@@ -187,7 +188,7 @@ function textOf(value, key, where, optional = false) {
 export function parseLock(text) {
     let lock;
     try {
-        lock = JSON.parse(text);
+        lock = parseInputJson(text);
     }
     catch (error) {
         return refuse("BAD_LOCK", `The lock file is not valid JSON: ${error.message}`);

@@ -1,3 +1,4 @@
+import { parseInputJson } from "./read-limits.js";
 import { refuse } from "./errors.js";
 import type { PackManifest } from "./pack.js";
 import { sha256Hex } from "./sha256.js";
@@ -127,7 +128,7 @@ export function verifyPack(files: readonly ZipEntry[]): VerifiedPack {
   const manifestName = manifestFile.name.slice(folder.length);
   let manifest: unknown;
   try {
-    manifest = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(manifestFile.bytes));
+    manifest = parseInputJson(manifestFile.bytes);
   } catch (error) {
     return refuse("BAD_PACK", `The manifest ${manifestName} is not valid JSON: ${(error as Error).message}`);
   }
@@ -254,7 +255,7 @@ function textOf(value: Record<string, unknown>, key: string, where: string, opti
 export function parseLock(text: string): LockFile {
   let lock: unknown;
   try {
-    lock = JSON.parse(text);
+    lock = parseInputJson(text);
   } catch (error) {
     return refuse("BAD_LOCK", `The lock file is not valid JSON: ${(error as Error).message}`);
   }
