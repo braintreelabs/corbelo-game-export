@@ -114,6 +114,48 @@ describe("readZip", () => {
     { name: "empty", bytes: new Uint8Array(0) },
   ];
 
+  it("checks packed size, expanded size, count and depth at their bounds", () => {
+    const archive = zipOf([
+      { name: "art/", bytes: text("") },
+      { name: "art/a", bytes: text("one"), deflate: true },
+      { name: "b", bytes: text("two"), deflate: true },
+    ]);
+    const bounds = { maxArchiveBytes: archive.length, maxFileBytes: 3, maxTotalBytes: 6, maxEntries: 3, maxDepth: 2 };
+    expect(readZip(archive, { inflate, limits: bounds })).toHaveLength(2);
+    for (const key of Object.keys(bounds) as (keyof typeof bounds)[]) {
+      const limits = { ...bounds, [key]: bounds[key] - 1 };
+      expect(refusal(() => readZip(archive, { inflate, limits })).code, key).toBe("BAD_ZIP");
+    }
+  });
+
+  it("checks the file budget before calling the inflater", () => {
+    let calls = 0;
+    const archive = zipOf([{ name: "file", bytes: text("four"), deflate: true }]);
+    const error = refusal(() => readZip(archive, {
+      limits: { maxFileBytes: 3 },
+      inflate: (data) => { calls += 1; return inflate(data); },
+    }));
+    expect(error.code).toBe("BAD_ZIP");
+    expect(calls).toBe(0);
+  });
+
+  it("applies the same byte and entry limits to a pack directory", () => {
+    const folder = mkdtempSync(join(tmpdir(), "game-pack-limits-"));
+    try {
+      const pack = crates("r1");
+      for (const file of pack.files) writeFileSync(join(folder, file.name), file.bytes);
+      const maxFileBytes = Math.max(...pack.files.map((file) => file.bytes.length));
+      const maxTotalBytes = pack.files.reduce((n, file) => n + file.bytes.length, 0);
+      const bounds = { maxEntries: pack.files.length, maxFileBytes, maxTotalBytes };
+      expect(readPackFiles(folder, bounds)).toHaveLength(pack.files.length);
+      for (const key of Object.keys(bounds) as (keyof typeof bounds)[]) {
+        expect(refusal(() => readPackFiles(folder, { ...bounds, [key]: bounds[key] - 1 })).code, key).toBe("BAD_PACK");
+      }
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
   it("reads back what writeZip wrote, in order", () => {
     expect(readZip(writeZip(files))).toEqual(files);
   });

@@ -1,4 +1,5 @@
 import { type InstallOptions, type InstallPlan, type LockStatus, type VerifiedPack } from "./lock.js";
+import { type PackReadLimits } from "./unzip.js";
 import type { ZipEntry } from "./zip.js";
 /** What an install did, or with `dryRun` what it would do. Paths in `changes` are from the root of the project. */
 export interface InstallResult extends Omit<InstallPlan, "write" | "remove" | "lock"> {
@@ -19,7 +20,7 @@ export interface ProjectStatus extends LockStatus {
  * Reads the files of a pack from a ZIP archive or from a folder. From a folder, only the
  * manifest and the files it lists are read.
  */
-export declare function readPackFiles(path: string): ZipEntry[];
+export declare function readPackFiles(path: string, requested?: Partial<PackReadLimits>): ZipEntry[];
 /** Reads a pack from a ZIP archive or a folder and checks it against its own manifest. */
 export declare function readPackFrom(path: string): VerifiedPack;
 /**

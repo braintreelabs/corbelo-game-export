@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
-import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync, type Stats } from "node:fs";
+import { lstatSync, mkdirSync, opendirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync, type Stats } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { inflateRawSync } from "node:zlib";
 import { refuse } from "./errors.js";
 import { isPackModelFile, LOCK_FILE_NAME, lockJson, lockStatus, parseLock, pinLock, planInstall, verifyPack, type InstallOptions, type InstallPlan, type LockFile, type LockStatus, type VerifiedPack } from "./lock.js";
-import { readZip } from "./unzip.js";
+import { readBoundedFile } from "./read-file.js";
+import { packReadLimits, readZip, type PackReadLimits } from "./unzip.js";
 import type { ZipEntry } from "./zip.js";
 
 /** What an install did, or with `dryRun` what it would do. Paths in `changes` are from the root of the project. */
@@ -97,7 +98,8 @@ function writeWhole(place: string, bytes: Uint8Array | string): void {
  * Reads the files of a pack from a ZIP archive or from a folder. From a folder, only the
  * manifest and the files it lists are read.
  */
-export function readPackFiles(path: string): ZipEntry[] {
+export function readPackFiles(path: string, requested?: Partial<PackReadLimits>): ZipEntry[] {
+  const limits = packReadLimits(requested);
   const from = resolve(path);
   let stat: Stats;
   try {
@@ -106,10 +108,26 @@ export function readPackFiles(path: string): ZipEntry[] {
     return refuse("BAD_PACK", `Cannot read the pack ${from}: ${codeOf(error) ?? (error as Error).message}.`);
   }
   if (!stat.isDirectory()) {
-    return readZip(readFileSync(from), { inflate: (data, bytes) => inflateRawSync(data, { maxOutputLength: Math.max(bytes, 1) }) });
+    return readZip(readBoundedFile(from, limits.maxArchiveBytes, "BAD_ZIP"), { limits, inflate: (data, bytes) => inflateRawSync(data, { maxOutputLength: Math.max(bytes, 1) }) });
   }
-  const manifests = readdirSync(from, { withFileTypes: true }).filter((entry) => entry.isFile() && entry.name.endsWith(".pack.json")).map((entry) => entry.name).sort();
-  const files: ZipEntry[] = manifests.map((name) => ({ name, bytes: readFileSync(join(from, name)) }));
+  const files: ZipEntry[] = [];
+  let remaining = limits.maxTotalBytes;
+  function readMember(name: string): void {
+    if (files.length >= limits.maxEntries || limits.maxDepth < 1) refuse("BAD_PACK", "The pack exceeds the file count or depth limit.");
+    const bytes = readBoundedFile(join(from, name), Math.min(limits.maxFileBytes, remaining), "BAD_PACK", false);
+    remaining -= bytes.length;
+    files.push({ name, bytes });
+  }
+  const dir = opendirSync(from);
+  try {
+    for (let entry = dir.readSync(); entry !== null; entry = dir.readSync()) {
+      if (!entry.isFile() || !entry.name.endsWith(".pack.json")) continue;
+      if (files.length > 0) refuse("BAD_PACK", "More than one manifest is present. Give one pack at a time.");
+      readMember(entry.name);
+    }
+  } finally {
+    dir.closeSync();
+  }
   if (files.length !== 1) return files;
   let manifest: unknown;
   try {
@@ -118,12 +136,15 @@ export function readPackFiles(path: string): ZipEntry[] {
     return files;
   }
   const listed = (key: string): unknown[] => (typeof manifest === "object" && manifest !== null && Array.isArray((manifest as Record<string, unknown>)[key]) ? ((manifest as Record<string, unknown>)[key] as unknown[]) : []);
-  for (const entry of [...listed("files"), ...listed("scenes")]) {
+  const models = listed("files");
+  const scenes = listed("scenes");
+  if (1 + models.length + scenes.length > limits.maxEntries) refuse("BAD_PACK", "The pack lists too many entries.");
+  for (const entry of [...models, ...scenes]) {
     const name = typeof entry === "object" && entry !== null ? (entry as { name?: unknown }).name : undefined;
     // verifyPack reports invalid entries. Only open files permitted by the manifest schema.
     if (!isPackModelFile(name)) continue;
     const place = join(from, name);
-    if (statOf(place)?.isFile() === true) files.push({ name, bytes: readFileSync(place) });
+    if (statOf(place)?.isFile() === true) readMember(name);
   }
   return files;
 }

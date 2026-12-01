@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
-import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, opendirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { inflateRawSync } from "node:zlib";
 import { refuse } from "./errors.js";
 import { isPackModelFile, LOCK_FILE_NAME, lockJson, lockStatus, parseLock, pinLock, planInstall, verifyPack } from "./lock.js";
-import { readZip } from "./unzip.js";
+import { readBoundedFile } from "./read-file.js";
+import { packReadLimits, readZip } from "./unzip.js";
 const codeOf = (error) => error.code;
 /** `lstat`, or `undefined` when nothing is there. */
 function statOf(path) {
@@ -84,7 +85,8 @@ function writeWhole(place, bytes) {
  * Reads the files of a pack from a ZIP archive or from a folder. From a folder, only the
  * manifest and the files it lists are read.
  */
-export function readPackFiles(path) {
+export function readPackFiles(path, requested) {
+    const limits = packReadLimits(requested);
     const from = resolve(path);
     let stat;
     try {
@@ -94,10 +96,30 @@ export function readPackFiles(path) {
         return refuse("BAD_PACK", `Cannot read the pack ${from}: ${codeOf(error) ?? error.message}.`);
     }
     if (!stat.isDirectory()) {
-        return readZip(readFileSync(from), { inflate: (data, bytes) => inflateRawSync(data, { maxOutputLength: Math.max(bytes, 1) }) });
+        return readZip(readBoundedFile(from, limits.maxArchiveBytes, "BAD_ZIP"), { limits, inflate: (data, bytes) => inflateRawSync(data, { maxOutputLength: Math.max(bytes, 1) }) });
     }
-    const manifests = readdirSync(from, { withFileTypes: true }).filter((entry) => entry.isFile() && entry.name.endsWith(".pack.json")).map((entry) => entry.name).sort();
-    const files = manifests.map((name) => ({ name, bytes: readFileSync(join(from, name)) }));
+    const files = [];
+    let remaining = limits.maxTotalBytes;
+    function readMember(name) {
+        if (files.length >= limits.maxEntries || limits.maxDepth < 1)
+            refuse("BAD_PACK", "The pack exceeds the file count or depth limit.");
+        const bytes = readBoundedFile(join(from, name), Math.min(limits.maxFileBytes, remaining), "BAD_PACK", false);
+        remaining -= bytes.length;
+        files.push({ name, bytes });
+    }
+    const dir = opendirSync(from);
+    try {
+        for (let entry = dir.readSync(); entry !== null; entry = dir.readSync()) {
+            if (!entry.isFile() || !entry.name.endsWith(".pack.json"))
+                continue;
+            if (files.length > 0)
+                refuse("BAD_PACK", "More than one manifest is present. Give one pack at a time.");
+            readMember(entry.name);
+        }
+    }
+    finally {
+        dir.closeSync();
+    }
     if (files.length !== 1)
         return files;
     let manifest;
@@ -108,14 +130,18 @@ export function readPackFiles(path) {
         return files;
     }
     const listed = (key) => (typeof manifest === "object" && manifest !== null && Array.isArray(manifest[key]) ? manifest[key] : []);
-    for (const entry of [...listed("files"), ...listed("scenes")]) {
+    const models = listed("files");
+    const scenes = listed("scenes");
+    if (1 + models.length + scenes.length > limits.maxEntries)
+        refuse("BAD_PACK", "The pack lists too many entries.");
+    for (const entry of [...models, ...scenes]) {
         const name = typeof entry === "object" && entry !== null ? entry.name : undefined;
         // verifyPack reports invalid entries. Only open files permitted by the manifest schema.
         if (!isPackModelFile(name))
             continue;
         const place = join(from, name);
         if (statOf(place)?.isFile() === true)
-            files.push({ name, bytes: readFileSync(place) });
+            readMember(name);
     }
     return files;
 }

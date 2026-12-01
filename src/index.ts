@@ -201,4 +201,4 @@ export {
   type VerifiedPack,
   type VerifiedPackFile,
 } from "./lock.js";
-export { readZip, type ReadZipOptions } from "./unzip.js";
+export { PACK_READ_LIMITS, readZip, type PackReadLimits, type ReadZipOptions } from "./unzip.js";

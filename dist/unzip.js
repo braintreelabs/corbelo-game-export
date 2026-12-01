@@ -1,5 +1,22 @@
 import { refuse } from "./errors.js";
 import { crc32 } from "./zip.js";
+export const PACK_READ_LIMITS = Object.freeze({
+    maxArchiveBytes: 512 * 1024 * 1024,
+    maxFileBytes: 256 * 1024 * 1024,
+    maxTotalBytes: 512 * 1024 * 1024,
+    maxEntries: 4096,
+    maxDepth: 16,
+});
+/** Callers can use a smaller budget for an individual import. */
+export function packReadLimits(requested = {}) {
+    const limits = { ...PACK_READ_LIMITS, ...requested };
+    for (const key of Object.keys(PACK_READ_LIMITS)) {
+        if (!Number.isSafeInteger(limits[key]) || limits[key] < 0 || limits[key] > PACK_READ_LIMITS[key]) {
+            refuse("BAD_OPTION", `${key} must be a whole number between 0 and ${PACK_READ_LIMITS[key]}.`);
+        }
+    }
+    return limits;
+}
 const END = 0x06054b50;
 const CENTRAL = 0x02014b50;
 const LOCAL = 0x04034b50;
@@ -18,6 +35,9 @@ const FLAG_ENCRYPTED = 0x0001;
 export function readZip(archive, options = {}) {
     if (!(archive instanceof Uint8Array))
         refuse("BAD_ZIP", "readZip needs the archive as a Uint8Array.");
+    const limits = packReadLimits(options.limits);
+    if (archive.length > limits.maxArchiveBytes)
+        refuse("BAD_ZIP", "The archive exceeds the packed byte limit.");
     const view = new DataView(archive.buffer, archive.byteOffset, archive.byteLength);
     // The end record is the last thing in the file, before a comment of at most 65,535 bytes.
     let end = -1;
@@ -30,6 +50,8 @@ export function readZip(archive, options = {}) {
     if (end < 0)
         refuse("BAD_ZIP", "This is not a ZIP archive: it has no end record.");
     const count = view.getUint16(end + 10, true);
+    if (count > limits.maxEntries)
+        refuse("BAD_ZIP", "The archive contains too many entries.");
     const size = view.getUint32(end + 12, true);
     const directory = view.getUint32(end + 16, true);
     if (view.getUint16(end + 4, true) !== 0 || view.getUint16(end + 6, true) !== 0 || view.getUint16(end + 8, true) !== count)
@@ -41,6 +63,7 @@ export function readZip(archive, options = {}) {
     const decoder = new TextDecoder("utf-8", { fatal: true });
     const entries = [];
     const seen = new Set();
+    let totalBytes = 0;
     let at = directory;
     for (let index = 0; index < count; index += 1) {
         if (at + 46 > end || view.getUint32(at, true) !== CENTRAL)
@@ -64,12 +87,18 @@ export function readZip(archive, options = {}) {
         }
         at = next;
         // A folder: a name that ends in "/" and holds nothing.
-        if (name.endsWith("/") && bytes === 0)
-            continue;
-        const parts = name.split("/");
+        const folder = name.endsWith("/") && bytes === 0;
+        const parts = (folder ? name.slice(0, -1) : name).split("/");
+        if (parts.length > limits.maxDepth)
+            refuse("BAD_ZIP", "An archive path has too many components.");
         if (name === "" || name.includes("\\") || name.includes(":") || /[\u0000-\u001f]/.test(name) || parts.some((part) => part === "" || part === "." || part === "..")) {
             refuse("BAD_ZIP", `The archive holds a file named ${JSON.stringify(name)}, which is not a path that stays in the folder it is unpacked into.`);
         }
+        if (folder)
+            continue;
+        totalBytes += bytes;
+        if (bytes > limits.maxFileBytes || totalBytes > limits.maxTotalBytes)
+            refuse("BAD_ZIP", "The unpacked files exceed the byte limit.");
         if (seen.has(name.toLowerCase()))
             refuse("BAD_ZIP", `The archive holds two files named "${name}".`);
         seen.add(name.toLowerCase());
