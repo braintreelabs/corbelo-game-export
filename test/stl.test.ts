@@ -77,8 +77,15 @@ describe("STL reader", () => {
     expect(refusal(new TextEncoder().encode(text))).toContain('vertex 2 has a coordinate that is not a number ("zero")');
   });
 
+  it("refuses two malformed facets even when their total vertex count looks right", () => {
+    const facet = (vertices: string[]) => ["facet normal 0 0 1", "outer loop", ...vertices, "endloop", "endfacet"];
+    const text = ["solid joined", ...facet(["vertex 0 0 0", "vertex 1 0 0"]),
+      ...facet(["vertex 0 1 0", "vertex 2 0 0", "vertex 2 1 0", "vertex 1 1 0"]), "endsolid joined"].join("\n");
+    expect(refusal(new TextEncoder().encode(text))).toContain("facet 1 has 2 vertices");
+  });
+
   it("refuses ASCII facets without exactly three vertices", () => {
     const text = "solid x\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nendloop\nendfacet\nendsolid x\n";
-    expect(refusal(new TextEncoder().encode(text))).toContain("found 1 facets but 2 vertices");
+    expect(refusal(new TextEncoder().encode(text))).toContain("facet 1 has 2 vertices");
   });
 });

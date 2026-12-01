@@ -35,12 +35,27 @@ export function readStl(data) {
     const geometry = text.replace(/^[ \t]*(?:end)?solid\b[^\r\n]*/gim, "");
     const tokens = geometry.split(/\s+/);
     let facets = 0;
+    let facetStart;
+    function finishFacet() {
+        if (facetStart === undefined)
+            return;
+        const vertices = (values.length - facetStart) / 3;
+        if (vertices !== 3)
+            refuse("BAD_STL", `ASCII STL: facet ${facets} has ${vertices} vertices. Every facet needs exactly three.`);
+        facetStart = undefined;
+    }
     for (let at = 0; at < tokens.length; at += 1) {
         const token = tokens[at].toLowerCase();
-        if (token === "facet")
+        if (token === "facet" || token === "endfacet")
+            finishFacet();
+        if (token === "facet") {
             facets += 1;
+            facetStart = values.length;
+        }
         if (token !== "vertex")
             continue;
+        if (facetStart === undefined)
+            refuse("BAD_STL", "ASCII STL: found a vertex outside a facet.");
         for (let k = 1; k <= 3; k += 1) {
             const word = tokens[at + k];
             const value = word === undefined || word === "" ? NaN : Number(word);
@@ -50,9 +65,7 @@ export function readStl(data) {
         }
         at += 3;
     }
-    if (values.length % 9 !== 0 || values.length / 9 !== facets) {
-        refuse("BAD_STL", `ASCII STL: found ${facets} facets but ${values.length / 3} vertices. Every facet needs exactly three.`);
-    }
+    finishFacet();
     const name = header[1].trim();
     return { positions: Float32Array.from(values), triangles: facets, format: "ascii", name: name === "" ? null : name };
 }
