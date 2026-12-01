@@ -1,8 +1,9 @@
 import { refuse } from "./errors.js";
+import { MODEL_FILE_BYTES } from "./read-limits.js";
 import { crc32 } from "./zip.js";
 export const PACK_READ_LIMITS = Object.freeze({
     maxArchiveBytes: 512 * 1024 * 1024,
-    maxFileBytes: 256 * 1024 * 1024,
+    maxFileBytes: MODEL_FILE_BYTES,
     maxTotalBytes: 512 * 1024 * 1024,
     maxEntries: 4096,
     maxDepth: 16,

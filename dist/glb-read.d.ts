@@ -8,12 +8,12 @@ export interface GlbDocument {
 }
 export type AccessorArray = Int8Array | Uint8Array | Int16Array | Uint16Array | Uint32Array | Float32Array;
 /** Splits a GLB file into its JSON document and binary chunk. */
-export declare function readGlb(glb: Uint8Array): GlbDocument;
+export declare function readGlb(glb: Uint8Array, maxBytes?: number): GlbDocument;
 /**
  * Reads one accessor into a typed array of its component type, all components in a row.
  * Handles byte offsets and interleaved views. Sparse accessors and external buffers are refused.
  */
-export declare function readAccessor(document: GlbDocument, index: number): AccessorArray;
+export declare function readAccessor(document: GlbDocument, index: number, maxBytes?: number): AccessorArray;
 export interface PackMaterial {
     name: string;
     baseColorFactor: [number, number, number, number];
@@ -64,4 +64,4 @@ export interface PackContents {
  *
  * A file without facts gives one entry per mesh node at the top of the scene.
  */
-export declare function readPack(glb: Uint8Array | GlbDocument): PackContents;
+export declare function readPack(glb: Uint8Array | GlbDocument, maxDecodedBytes?: number): PackContents;

@@ -1,6 +1,7 @@
+import { DECODED_MODEL_BYTES } from "./read-limits.js";
 import { adder, counted, openingsAlong, part, playerName, plural, resolvePlayer, round, STEP_MAX_RISE_METERS, textOf, walkable } from "./checks.js";
 import { weldExact } from "./collision.js";
-import { badOption, GameExportError, notObject } from "./errors.js";
+import { badOption, GameExportError, notObject, refuse } from "./errors.js";
 import { readAccessor, readGlb, readPack } from "./glb-read.js";
 import { cellSize, kitLayouts, kitOf, layoutJoints, mateOf, placePoint, sideAxis, sideSign, socketFrame, } from "./kit.js";
 import { GENERATOR } from "./version.js";
@@ -22,10 +23,18 @@ function few(sockets) {
 function differing(worst) {
     return { type: worst.type, a: worst.worst[0], b: worst.worst[1], area: round(worst.mismatchSquareMeters, 6) };
 }
-function geometryOf(piece) {
+function geometryOf(piece, budget) {
     const document = readGlb(piece.glb);
-    const pack = readPack(document);
+    const pack = readPack(document, budget.remaining);
+    function read(index) {
+        const values = readAccessor(document, index, budget.remaining);
+        budget.remaining -= values.byteLength;
+        return values;
+    }
     const solid = (name, trim, local, translation, indices) => {
+        budget.remaining -= Float64Array.BYTES_PER_ELEMENT * local.length;
+        if (budget.remaining < 0)
+            refuse("BAD_GLB", "The kit mesh exceeds the decoded byte limit.");
         const positions = new Float64Array(local.length);
         const min = [Infinity, Infinity, Infinity];
         const max = [-Infinity, -Infinity, -Infinity];
@@ -53,7 +62,7 @@ function geometryOf(piece) {
             const position = primitive?.attributes["POSITION"];
             if (primitive === undefined || position === undefined || primitive.indices === undefined)
                 continue;
-            geometry.collision.push(solid(node.name, trim, readAccessor(document, position), body.translation, readAccessor(document, primitive.indices)));
+            geometry.collision.push(solid(node.name, trim, read(position), body.translation, read(primitive.indices)));
         }
     }
     return geometry;
@@ -675,7 +684,8 @@ export function checkKit(input, options = {}) {
     const size = cellSize(grid);
     const results = [];
     const { add, unmeasured } = adder(results, KIT_CHECK_IDS);
-    const geometry = new Map(kit.pieces.map((piece) => [piece.name, geometryOf(piece)]));
+    const budget = { remaining: DECODED_MODEL_BYTES };
+    const geometry = new Map(kit.pieces.map((piece) => [piece.name, geometryOf(piece, budget)]));
     const entries = kit.pieces.flatMap((piece) => {
         const { visible, collision } = geometry.get(piece.name);
         return piece.sockets.map((socket) => ({

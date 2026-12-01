@@ -41,8 +41,8 @@ describe("package", () => {
     // A browser build fails outright if the main entry reaches for a Node module.
     const { code } = await bundle(null);
     expect(/["']node:|\brequire\(/.test(code)).toBe(false);
-    // 90,673 bytes before kits. Kits, their checks, blockouts and installs are the difference.
-    expect(code.length).toBeLessThan(165_000);
+    // Includes the size, path and decoded geometry checks on imported packs.
+    expect(code.length).toBeLessThan(167_000);
   });
 
   it("does no work when it is imported, so a bundler may drop what is not used", async () => {
@@ -64,12 +64,12 @@ describe("package", () => {
 
   it("charges for each larger thing only what that thing needs", async () => {
     const reader = await bundle("readPack");
-    expect(used(reader.modules)).toEqual(["errors", "glb-read", "gltf"]);
+    expect(used(reader.modules)).toEqual(["errors", "glb-read", "gltf", "read-limits"]);
     expect(reader.code.length).toBeLessThan(6_000);
     // The checks read a file: they bring no exporter, no collision and no pack.
     const checks = await bundle("checkGameAsset");
-    expect(used(checks.modules)).toEqual(["checks", "errors", "glb-read", "gltf", "version"]);
-    expect(checks.code.length).toBeLessThan(30_000);
+    expect(used(checks.modules)).toEqual(["checks", "errors", "glb-read", "gltf", "read-limits", "version"]);
+    expect(checks.code.length).toBeLessThan(31_000);
     // An asset brings collision, detail levels and texture coordinates, and no checks, pack or archive.
     const asset = await bundle("exportGameAsset");
     for (const name of ["checks", "pack", "zip", "sha256", "naming", "glb-read", "stl"]) expect(asset.modules[name] ?? 0, name).toBe(0);
@@ -78,7 +78,7 @@ describe("package", () => {
     // A pack is all of that but the STL reader, and nothing of kits or installs.
     const pack = await bundle("exportGamePack");
     for (const name of ["stl", "kit", "kit-checks", "kit-pack", "blockout", "lock", "unzip", "zip"]) expect(pack.modules[name] ?? 0, name).toBe(0);
-    expect(pack.code.length).toBeLessThan(92_000);
+    expect(pack.code.length).toBeLessThan(94_000);
     // The small tools stand alone.
     expect(used((await bundle("writeZip")).modules)).toEqual(["errors", "zip"]);
     expect(used((await bundle("sha256Hex")).modules)).toEqual(["sha256"]);
@@ -130,7 +130,7 @@ describe("package", () => {
   it("charges for kits, blockouts and installs only where they are used", async () => {
     // Installing is reading an archive, checking a pack and planning: no exporter and no kit.
     const unzip = await bundle("readZip");
-    expect(used(unzip.modules)).toEqual(["errors", "unzip", "zip"]);
+    expect(used(unzip.modules)).toEqual(["errors", "read-limits", "unzip", "zip"]);
     expect(unzip.code.length).toBeLessThan(5_000);
     const verify = await bundle("verifyPack");
     expect(used(verify.modules)).toEqual(["errors", "lock", "sha256"]);
@@ -152,6 +152,6 @@ describe("package", () => {
     // A kit pack is all of it but the readers of archives and STL, and the lock file.
     const kitPack = await bundle("exportKitPack");
     for (const name of ["stl", "unzip", "lock"]) expect(kitPack.modules[name] ?? 0, name).toBe(0);
-    expect(kitPack.code.length).toBeLessThan(140_000);
+    expect(kitPack.code.length).toBeLessThan(141_000);
   });
 });

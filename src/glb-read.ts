@@ -1,3 +1,4 @@
+import { checkedLimit, DECODED_MODEL_BYTES, JSON_FILE_BYTES, MODEL_FILE_BYTES } from "./read-limits.js";
 import { refuse } from "./errors.js";
 import { EXTRAS_KEY, GLB_CHUNK_BIN, GLB_CHUNK_JSON, GLB_MAGIC, type GltfJson } from "./gltf.js";
 import type { EngineProfile } from "./profiles.js";
@@ -20,11 +21,14 @@ const COMPONENTS: Record<number, { bytes: number; read: (view: DataView, at: num
   5126: { bytes: 4, read: (view, at) => view.getFloat32(at, true), make: (length) => new Float32Array(length) },
 };
 
+const MAX_MESH_PARTS = 65_536;
+
 const TYPE_SIZES: Record<string, number> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
 
 /** Splits a GLB file into its JSON document and binary chunk. */
-export function readGlb(glb: Uint8Array): GlbDocument {
+export function readGlb(glb: Uint8Array, maxBytes = MODEL_FILE_BYTES): GlbDocument {
   if (!(glb instanceof Uint8Array)) refuse("BAD_GLB", "A GLB must be given as a Uint8Array.");
+  if (glb.length > checkedLimit(maxBytes, MODEL_FILE_BYTES)) refuse("BAD_GLB", "The GLB exceeds the file byte limit.");
   const view = new DataView(glb.buffer, glb.byteOffset, glb.byteLength);
   if (glb.length < 20 || view.getUint32(0, true) !== GLB_MAGIC) refuse("BAD_GLB", "This is not a GLB file: the first four bytes are not \"glTF\".");
   if (view.getUint32(4, true) !== 2) refuse("BAD_GLB", `Only GLB version 2 is supported. This file is version ${view.getUint32(4, true)}.`);
@@ -40,6 +44,7 @@ export function readGlb(glb: Uint8Array): GlbDocument {
     const start = at + 8;
     if (start + length > total) refuse("BAD_GLB", "A GLB chunk runs past the end of the file.");
     if (kind === GLB_CHUNK_JSON && json === undefined) {
+      if (length > JSON_FILE_BYTES) refuse("BAD_GLB", "The GLB exceeds the JSON byte limit.");
       try {
         json = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(glb.subarray(start, start + length))) as GltfJson;
       } catch (error) {
@@ -50,7 +55,7 @@ export function readGlb(glb: Uint8Array): GlbDocument {
     }
     at = start + ((length + 3) & ~3);
   }
-  if (json === undefined || typeof json !== "object" || json === null || typeof json.asset !== "object") {
+  if (json === undefined || typeof json !== "object" || json === null || typeof json.asset !== "object" || json.asset === null) {
     refuse("BAD_GLB", "The GLB has no glTF JSON document.");
   }
   return { json, bin };
@@ -60,29 +65,42 @@ export function readGlb(glb: Uint8Array): GlbDocument {
  * Reads one accessor into a typed array of its component type, all components in a row.
  * Handles byte offsets and interleaved views. Sparse accessors and external buffers are refused.
  */
-export function readAccessor(document: GlbDocument, index: number): AccessorArray {
+export function readAccessor(document: GlbDocument, index: number, maxBytes = DECODED_MODEL_BYTES): AccessorArray {
   const accessor = document.json.accessors?.[index];
-  if (accessor === undefined) refuse("BAD_GLB", `Accessor ${index} does not exist.`);
+  if (!Number.isSafeInteger(index) || !accessor) refuse("BAD_GLB", `Accessor ${index} does not exist.`);
   if (accessor.sparse !== undefined) refuse("BAD_GLB", `Accessor ${index} is sparse, which this reader does not support.`);
   const component = COMPONENTS[accessor.componentType];
   const size = TYPE_SIZES[accessor.type];
-  if (component === undefined || size === undefined) {
+  if (!component || !size || !Object.hasOwn(COMPONENTS, accessor.componentType) || !Object.hasOwn(TYPE_SIZES, accessor.type)) {
     refuse("BAD_GLB", `Accessor ${index} has an unknown type (${accessor.type}, component ${accessor.componentType}).`);
   }
-  const out = component.make(accessor.count * size);
-  if (accessor.bufferView === undefined) return out;
+  const count = accessor.count;
+  if (!Number.isSafeInteger(count) || count < 0) refuse("BAD_GLB", `Accessor ${index} has an invalid count.`);
+  const elementBytes = component.bytes * size;
+  if (count * elementBytes > checkedLimit(maxBytes, DECODED_MODEL_BYTES)) refuse("BAD_GLB", "The mesh exceeds the decoded byte limit.");
+  const offset = accessor.byteOffset ?? 0;
+  if (!Number.isSafeInteger(offset) || offset < 0) refuse("BAD_GLB", `Accessor ${index} has an invalid offset.`);
+  if (accessor.bufferView === undefined) {
+    if (offset !== 0) refuse("BAD_GLB", `Accessor ${index} needs a buffer view for its offset.`);
+    return component.make(count * size);
+  }
   const bufferView = document.json.bufferViews?.[accessor.bufferView];
-  if (bufferView === undefined) refuse("BAD_GLB", `Accessor ${index} points at buffer view ${accessor.bufferView}, which does not exist.`);
-  if (bufferView.buffer !== 0 || document.json.buffers?.[0]?.uri !== undefined) {
+  if (!Number.isSafeInteger(accessor.bufferView) || !bufferView) refuse("BAD_GLB", `Accessor ${index} points at buffer view ${accessor.bufferView}, which does not exist.`);
+  const buffer = document.json.buffers?.[0];
+  if (bufferView.buffer !== 0 || !buffer || buffer.uri !== undefined) {
     refuse("BAD_GLB", `Accessor ${index} uses a buffer outside the GLB, which this reader does not support.`);
   }
-  const elementBytes = component.bytes * size;
   const stride = bufferView.byteStride ?? elementBytes;
-  const start = (bufferView.byteOffset ?? 0) + (accessor.byteOffset ?? 0);
-  const end = accessor.count === 0 ? start : start + stride * (accessor.count - 1) + elementBytes;
-  if (end > document.bin.length || end > (bufferView.byteOffset ?? 0) + bufferView.byteLength) {
+  if (!Number.isSafeInteger(stride) || stride < elementBytes || stride % component.bytes !== 0) refuse("BAD_GLB", `Accessor ${index} has an invalid byte stride.`);
+  const viewOffset = bufferView.byteOffset ?? 0;
+  const viewLength = bufferView.byteLength;
+  const start = viewOffset + offset;
+  const end = count === 0 ? start : start + stride * (count - 1) + elementBytes;
+  if (!Number.isSafeInteger(buffer.byteLength) || !Number.isSafeInteger(viewOffset) || viewOffset < 0 || !Number.isSafeInteger(viewLength) || viewLength < 0 ||
+      viewOffset + viewLength > Math.min(buffer.byteLength, document.bin.length) || end > viewOffset + viewLength) {
     refuse("BAD_GLB", `Accessor ${index} reads past the end of its buffer view.`);
   }
+  const out = component.make(count * size);
   const view = new DataView(document.bin.buffer, document.bin.byteOffset, document.bin.byteLength);
   for (let element = 0; element < accessor.count; element += 1) {
     for (let part = 0; part < size; part += 1) {
@@ -146,28 +164,39 @@ export interface PackContents {
  *
  * A file without facts gives one entry per mesh node at the top of the scene.
  */
-export function readPack(glb: Uint8Array | GlbDocument): PackContents {
+export function readPack(glb: Uint8Array | GlbDocument, maxDecodedBytes = DECODED_MODEL_BYTES): PackContents {
   const document = glb instanceof Uint8Array ? readGlb(glb) : glb;
+  let remaining = checkedLimit(maxDecodedBytes, DECODED_MODEL_BYTES);
+  function read(index: number): AccessorArray {
+    const values = readAccessor(document, index, remaining);
+    remaining -= values.byteLength;
+    return values;
+  }
   const { json } = document;
   const scene = json.scenes?.[json.scene ?? 0];
   const extras = scene?.extras?.[EXTRAS_KEY] as PackExtras | undefined;
   const bodies: PackBody[] = [];
   // The facts name the node and the mesh of each body. A body with detail levels may have its
   // mesh on a child of its node, so the two are not always one node.
-  const listed: { node: number; mesh: number | undefined }[] =
-    extras?.facts?.bodies !== undefined
-      ? extras.facts.bodies.map((body) => ({ node: body.node, mesh: body.mesh }))
-      : (scene?.nodes ?? []).map((node) => ({ node, mesh: json.nodes?.[node]?.mesh }));
-  for (const { node: nodeIndex, mesh: meshIndex } of listed) {
+  const bodyFacts = extras?.facts?.bodies;
+  const nodes = scene?.nodes ?? [];
+  const count = bodyFacts?.length ?? nodes.length;
+  if (!Number.isSafeInteger(count) || count > MAX_MESH_PARTS) refuse("BAD_GLB", "The file lists too many mesh nodes.");
+  let primitiveCount = 0;
+  for (let at = 0; at < count; at += 1) {
+    const nodeIndex = bodyFacts === undefined ? nodes[at]! : bodyFacts[at]!.node;
+    const meshIndex = bodyFacts === undefined ? json.nodes?.[nodeIndex]?.mesh : bodyFacts[at]!.mesh;
     const node = json.nodes?.[nodeIndex];
     const primitives = meshIndex === undefined ? undefined : json.meshes?.[meshIndex]?.primitives;
     if (node === undefined || primitives === undefined || primitives.length === 0) continue;
+    primitiveCount += primitives.length;
+    if (primitiveCount > MAX_MESH_PARTS) refuse("BAD_GLB", "The file lists too many mesh primitives.");
     const parts = primitives.map((primitive) => {
       const position = primitive.attributes["POSITION"];
       const normal = primitive.attributes["NORMAL"];
       const texcoord = primitive.attributes["TEXCOORD_0"];
       if (position === undefined) refuse("BAD_GLB", `Node "${node.name ?? nodeIndex}" has a mesh without positions.`);
-      const positions = readAccessor(document, position);
+      const positions = read(position);
       const source = primitive.material === undefined ? undefined : json.materials?.[primitive.material];
       const pbr = source?.pbrMetallicRoughness;
       const material: PackMaterial | null =
@@ -181,19 +210,23 @@ export function readPack(glb: Uint8Array | GlbDocument): PackContents {
             };
       return {
         positions,
-        normals: normal === undefined ? undefined : readAccessor(document, normal),
-        texcoords: texcoord === undefined ? undefined : readAccessor(document, texcoord),
-        indices: primitive.indices === undefined ? undefined : readAccessor(document, primitive.indices),
+        normals: normal === undefined ? undefined : read(normal),
+        texcoords: texcoord === undefined ? undefined : read(texcoord),
+        indices: primitive.indices === undefined ? undefined : read(primitive.indices),
         material,
       };
     });
 
     const vertexCount = parts.reduce((total, part) => total + part.positions.length / 3, 0);
     const cornerCount = parts.reduce((total, part) => total + (part.indices?.length ?? part.positions.length / 3), 0);
-    const positions = new Float32Array(vertexCount * 3);
     const withNormals = parts.every((part) => part.normals !== undefined);
-    const normals = new Float32Array(withNormals ? vertexCount * 3 : 0);
     const withTexcoords = parts.every((part) => part.texcoords !== undefined);
+    const componentsPerVertex = 3 + (withNormals ? 3 : 0) + (withTexcoords ? 2 : 0);
+    const combinedBytes = (vertexCount * componentsPerVertex + cornerCount) * 4;
+    if (combinedBytes > remaining) refuse("BAD_GLB", "The mesh exceeds the decoded byte limit.");
+    remaining -= combinedBytes;
+    const positions = new Float32Array(vertexCount * 3);
+    const normals = new Float32Array(withNormals ? vertexCount * 3 : 0);
     const texcoords = new Float32Array(withTexcoords ? vertexCount * 2 : 0);
     const indices = new Uint32Array(cornerCount);
     const surfaces: PackSurface[] = [];

@@ -1,6 +1,7 @@
+import { DECODED_MODEL_BYTES } from "./read-limits.js";
 import { adder, counted, openingsAlong, part, playerName, plural, resolvePlayer, round, STEP_MAX_RISE_METERS, textOf, walkable, type PlayerProfile, type ResultBase, type Said, type SceneMesh } from "./checks.js";
 import { weldExact, type CollisionKernel, type KernelSolid } from "./collision.js";
-import { badOption, GameExportError, notObject } from "./errors.js";
+import { badOption, GameExportError, notObject, refuse } from "./errors.js";
 import { readAccessor, readGlb, readPack } from "./glb-read.js";
 import {
   cellSize,
@@ -262,10 +263,17 @@ interface Geometry {
   collision: Solid[];
 }
 
-function geometryOf(piece: KitPiece): Geometry {
+function geometryOf(piece: KitPiece, budget: { remaining: number }): Geometry {
   const document = readGlb(piece.glb);
-  const pack = readPack(document);
+  const pack = readPack(document, budget.remaining);
+  function read(index: number): ArrayLike<number> {
+    const values = readAccessor(document, index, budget.remaining);
+    budget.remaining -= values.byteLength;
+    return values;
+  }
   const solid = (name: string, trim: boolean, local: ArrayLike<number>, translation: Vec3, indices: ArrayLike<number>): Solid => {
+    budget.remaining -= Float64Array.BYTES_PER_ELEMENT * local.length;
+    if (budget.remaining < 0) refuse("BAD_GLB", "The kit mesh exceeds the decoded byte limit.");
     const positions = new Float64Array(local.length);
     const min: Vec3 = [Infinity, Infinity, Infinity];
     const max: Vec3 = [-Infinity, -Infinity, -Infinity];
@@ -290,7 +298,7 @@ function geometryOf(piece: KitPiece): Geometry {
       const primitive = document.json.meshes?.[node.mesh]?.primitives[0];
       const position = primitive?.attributes["POSITION"];
       if (primitive === undefined || position === undefined || primitive.indices === undefined) continue;
-      geometry.collision.push(solid(node.name, trim, readAccessor(document, position), body.translation, readAccessor(document, primitive.indices)));
+      geometry.collision.push(solid(node.name, trim, read(position), body.translation, read(primitive.indices)));
     }
   }
   return geometry;
@@ -922,7 +930,8 @@ export function checkKit(input: KitInput | Kit, options: KitCheckOptions = {}): 
   const results: KitCheckResult[] = [];
   const { add, unmeasured } = adder(results, KIT_CHECK_IDS);
 
-  const geometry = new Map(kit.pieces.map((piece) => [piece.name, geometryOf(piece)]));
+  const budget = { remaining: DECODED_MODEL_BYTES };
+  const geometry = new Map(kit.pieces.map((piece) => [piece.name, geometryOf(piece, budget)]));
   const entries: Entry[] = kit.pieces.flatMap((piece) => {
     const { visible, collision } = geometry.get(piece.name)!;
     return piece.sockets.map((socket) => ({

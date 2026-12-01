@@ -167,6 +167,33 @@ describe("GLB reader", () => {
     expect(refusal(() => readGlb(brokenJson))).toContain("JSON chunk cannot be read");
   });
 
+  it("checks the file and decoded byte budgets for a complete model", () => {
+    const glb = encodeGlb({
+      asset: { version: "2.0" }, scenes: [{ nodes: [0, 1] }], nodes: [{ mesh: 0 }, { mesh: 0 }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+      accessors: [{ count: 3, type: "VEC3", componentType: 5126 }],
+    }, new Uint8Array(0));
+    expect(readGlb(glb, glb.length).json.asset.version).toBe("2.0");
+    expect(refusal(() => readGlb(glb, glb.length - 1))).toContain("byte limit");
+    const document = readGlb(glb);
+    expect(readAccessor(document, 0, 36)).toHaveLength(9);
+    expect(refusal(() => readAccessor(document, 0, 35))).toContain("byte limit");
+    // Each mesh needs 36 bytes for the accessor, 36 for positions and 12 for indices.
+    expect(readPack(glb, 168).bodies).toHaveLength(2);
+    expect(refusal(() => readPack(glb, 167))).toContain("byte limit");
+  });
+
+  it("checks accessor counts and strides before reading coordinates", () => {
+    const { glb } = exportGameGlb({ bodies: [{ name: "block", positions: block.positions }], source: MM_Z_UP });
+    const document = readGlb(glb);
+    const positions = document.json.accessors![1]!;
+    positions.count = 1.5;
+    expect(refusal(() => readAccessor(document, 1))).toContain("count");
+    positions.count = 2;
+    document.json.bufferViews![positions.bufferView!]!.byteStride = 0;
+    expect(refusal(() => readAccessor(document, 1))).toContain("stride");
+  });
+
   it("refuses accessors it cannot read", () => {
     const { glb } = exportGameGlb({ bodies: [{ name: "block", positions: block.positions }], source: MM_Z_UP });
     const document = readGlb(glb);
