@@ -16,6 +16,12 @@ function refusal(data: Uint8Array): string {
 }
 
 describe("STL reader", () => {
+  it.each([binaryStl(shape.positions), asciiStl(shape.positions)])("checks the file and triangle limits", (data) => {
+    expect(readStl(data, { maxBytes: data.length, maxTriangles: 44 }).triangles).toBe(44);
+    expect(() => readStl(data, { maxBytes: data.length - 1 })).toThrow(/byte limit/);
+    expect(() => readStl(data, { maxTriangles: 43 })).toThrow(/triangle limit/);
+  });
+
   it("reads a binary file as triangle soup", () => {
     const mesh = readStl(binaryStl(shape.positions));
     expect(mesh.format).toBe("binary");

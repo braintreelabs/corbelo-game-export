@@ -19,7 +19,7 @@ export { assetName, DEFAULT_NAME_PATTERNS } from "./naming.js";
 export { exportGamePack, GLB_MEDIA_TYPE, MANIFEST_MEDIA_TYPE, packToZip, type GamePack, type PackFile, type PackInput, type PackManifest, type PackManifestFile, type PackManifestScene, type PackRowInput, } from "./pack.js";
 export { DEFAULT_PROFILE, ENGINE_PROFILES, resolveProfile, type EngineProfile, type EngineProfileId, type NodeNameConvention, type NodeRole, } from "./profiles.js";
 export { sha256Hex } from "./sha256.js";
-export { readStl, type StlMesh } from "./stl.js";
+export { readStl, type StlMesh, type StlReadLimits } from "./stl.js";
 export type { AssetBodyInput, AssetInput, AssetOptions, AttachPointFacts, AttachPointInput, BodyFacts, BodyInput, Box, CollisionFacts, CollisionNodeFacts, CollisionPieceInput, CollisionRequest, CollisionSettings, CollisionShape, CollisionTierFacts, ColorInput, ExportInput, ExportOptions, ExportResult, JsonValue, LodFacts, LodInput, MaterialFacts, MeasuredBox, NormalMode, PackExtras, PackFacts, PivotFacts, PivotMode, PivotOption, Placement, Refinement, SlotFacts, SourceSpace, SurfaceMesh, TexcoordOptions, TotalFacts, Vec3, } from "./types.js";
 export { DEFAULT_TILE_METERS } from "./uv.js";
 export { GENERATOR, VERSION } from "./version.js";

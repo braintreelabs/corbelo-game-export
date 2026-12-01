@@ -9,6 +9,8 @@ import { LOCK_FILE_NAME } from "./lock.js";
 import { exportKitPack, type KitPackInput } from "./kit-pack.js";
 import type { KitPieceInput } from "./kit.js";
 import { exportGamePack, packToZip, type GamePack, type PackInput } from "./pack.js";
+import { readBoundedFile } from "./read-file.js";
+import { MODEL_FILE_BYTES } from "./read-limits.js";
 import { readStl } from "./stl.js";
 import type {
   AssetBodyInput,
@@ -95,10 +97,11 @@ function refuseUnknownKeys(value: Record<string, unknown>, allowed: readonly str
   }
 }
 
-function readFile(path: string, what: string): Uint8Array {
+function readFile(path: string, what: string, maxBytes?: number): Uint8Array {
   try {
-    return readFileSync(path);
+    return maxBytes === undefined ? readFileSync(path) : readBoundedFile(path, maxBytes, "BAD_JOB");
   } catch (error) {
+    if (error instanceof GameExportError) throw error;
     return refuse("BAD_JOB", `Cannot read ${what} ${path}: ${(error as NodeJS.ErrnoException).code ?? (error as Error).message}.`);
   }
 }
@@ -140,7 +143,7 @@ function readList(value: unknown, key: string, where: string, base: string, kind
 /** Reads an STL file a job names. `where` starts the message of a refusal. */
 function readStlFile(path: string, where: string): Float32Array {
   try {
-    return readStl(readFile(path, "STL file")).positions;
+    return readStl(readFile(path, "STL file", MODEL_FILE_BYTES)).positions;
   } catch (error) {
     if (error instanceof GameExportError && error.code === "BAD_STL") refuse("BAD_STL", `${where} (${path}): ${error.message}`);
     throw error;
@@ -454,7 +457,7 @@ export async function runPackJob(job: unknown, options: PackJobOptions = {}): Pr
       const { bodies: _pieceBodies, glb: _glb, ...given } = piece;
       if (piece["glb"] !== undefined) {
         if (typeof piece["glb"] !== "string" || piece["glb"] === "") refuse("BAD_JOB", `${where}: "glb" must be the path of a GLB this package wrote.`);
-        return { ...(given as unknown as KitPieceInput), glb: readFile(resolve(base, piece["glb"]), "GLB file") };
+        return { ...(given as unknown as KitPieceInput), glb: readFile(resolve(base, piece["glb"]), "GLB file", MODEL_FILE_BYTES) };
       }
       return { ...(given as unknown as KitPieceInput), bodies: readPackBodies(piece["bodies"], where, base) };
     });
@@ -511,7 +514,7 @@ function writePack(pack: GamePack, output: Record<string, unknown>, options: Pac
 
 /** Reads a GLB this package wrote from a file and runs the game checks on it. */
 export function checkFile(path: string, options: CheckOptions = {}): CheckReport {
-  return checkGameAsset(readFile(resolve(path), "GLB file"), options);
+  return checkGameAsset(readFile(resolve(path), "GLB file", MODEL_FILE_BYTES), options);
 }
 
 const HELP = `corbelo-game-export ${VERSION}

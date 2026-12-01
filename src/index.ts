@@ -136,7 +136,7 @@ export {
   type NodeRole,
 } from "./profiles.js";
 export { sha256Hex } from "./sha256.js";
-export { readStl, type StlMesh } from "./stl.js";
+export { readStl, type StlMesh, type StlReadLimits } from "./stl.js";
 export type {
   AssetBodyInput,
   AssetInput,
