@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { lstatSync, mkdirSync, opendirSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync, type Stats } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, opendirSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync, type Stats } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { inflateRawSync } from "node:zlib";
 import { refuse } from "./errors.js";
@@ -85,13 +85,13 @@ const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes)
 /** Writes a file whole or not at all: next to its place first, then moved onto it. */
 function writeWhole(place: string, bytes: Uint8Array | string): void {
   mkdirSync(dirname(place), { recursive: true });
-  const temporary = `${place}.${process.pid}.part`;
+  const stage = mkdtempSync(join(dirname(place), ".corbelo-pack-"));
+  const temporary = join(stage, "file");
   try {
     writeFileSync(temporary, bytes, { flag: "wx" });
     renameSync(temporary, place);
-  } catch (error) {
-    rmSync(temporary, { force: true });
-    throw error;
+  } finally {
+    rmSync(stage, { recursive: true, force: true });
   }
 }
 
