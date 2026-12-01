@@ -74,6 +74,8 @@ export interface VerifiedPack {
     /** Files that were given and that the manifest does not list. They are not part of the pack. */
     ignored: string[];
 }
+/** The model and scene filenames defined by the pack manifest schema. */
+export declare function isPackModelFile(name: unknown): name is string;
 /**
  * Checks a pack against its own manifest. `files` are the files of the pack, from a folder or
  * from an archive read with `readZip`; they may all sit in one folder of their own.

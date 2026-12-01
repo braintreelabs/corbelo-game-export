@@ -40,6 +40,8 @@ func _physics_process(_delta: float) -> bool:
 		return true
 	var step: Dictionary = _steps.pop_front()
 	match step["do"]:
+		"manifest":
+			_report.append(not load("res://addons/corbelo_game_export/pack_importer.gd").read_manifest(step["path"]).is_empty())
 		"scene":
 			_report.append(_scene(step))
 		"edit":

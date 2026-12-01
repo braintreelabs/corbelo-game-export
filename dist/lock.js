@@ -18,6 +18,10 @@ function isSafePath(path) {
         return false;
     return path.split("/").every((part) => part !== "" && part !== "." && part !== "..");
 }
+/** The model and scene filenames defined by the pack manifest schema. */
+export function isPackModelFile(name) {
+    return typeof name === "string" && /^[A-Za-z0-9_.-]+\.glb$/.test(name);
+}
 /**
  * Checks a pack against its own manifest. `files` are the files of the pack, from a folder or
  * from an archive read with `readZip`; they may all sit in one folder of their own.
@@ -77,6 +81,8 @@ export function verifyPack(files) {
         if (!isRecord(entry) || !isSafePath(entry["name"]))
             return refuse("BAD_PACK", `The manifest lists a file whose name is not a path that stays in the pack's folder: ${JSON.stringify(isRecord(entry) ? entry["name"] : entry)}.`);
         const path = entry["name"];
+        if (!isPackModelFile(path))
+            refuse("BAD_PACK", `The manifest must name a GLB in its own folder. Got ${JSON.stringify(path)}.`);
         if (entry["role"] !== "model" && entry["role"] !== "blockout")
             refuse("BAD_PACK", `The manifest lists ${path} with a role that is not known here: ${JSON.stringify(entry["role"])}.`);
         if (typeof entry["sha256"] !== "string" || !SHA256.test(entry["sha256"]) || typeof entry["bytes"] !== "number")
@@ -209,6 +215,9 @@ export function parseLock(text) {
             refuse("BAD_LOCK", `${where}: "into" must be a folder inside the project, with "/" between folders. Got ${JSON.stringify(pack["into"])}.`);
         for (const key of ["manifest", "generator", "profile"])
             textOf(pack, key, where);
+        if (pack["into"].split("/").at(-1) !== pack["name"] || pack["manifest"] !== `${pack["name"]}${MANIFEST_SUFFIX}`) {
+            refuse("BAD_LOCK", `${where}: the install folder and manifest must match the pack's name.`);
+        }
         for (const key of ["generatedAt", "revision"])
             textOf(pack, key, where, true);
         if (typeof pack["digest"] !== "string" || !SHA256.test(pack["digest"]))
@@ -231,6 +240,9 @@ export function parseLock(text) {
             paths.add(file["path"].toLowerCase());
             if (!ROLES.includes(file["role"]))
                 refuse("BAD_LOCK", `${fileWhere}: "role" must be one of ${ROLES.join(", ")}.`);
+            if (file["role"] === "manifest" ? file["path"] !== pack["manifest"] : !isPackModelFile(file["path"])) {
+                refuse("BAD_LOCK", `${fileWhere}: the file must be the pack's manifest or a GLB in its folder.`);
+            }
             if (typeof file["bytes"] !== "number" || !Number.isInteger(file["bytes"]) || file["bytes"] < 0)
                 refuse("BAD_LOCK", `${fileWhere}: "bytes" must be a whole number.`);
             if (typeof file["sha256"] !== "string" || !SHA256.test(file["sha256"]))

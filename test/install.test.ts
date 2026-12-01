@@ -183,6 +183,17 @@ describe("verifyPack", () => {
     expect(verified.ignored).toEqual(["crate/notes.txt", "readme.txt"]);
   });
 
+  it.each(["notes.txt", "art/part.glb"])("accepts only flat GLB names in the manifest (%s)", (name) => {
+    const manifest = structuredClone(pack.manifest);
+    manifest.files[0]!.name = name;
+    const files = [
+      { name, bytes: pack.files[0]!.bytes },
+      pack.files[1]!,
+      { name: "crate.pack.json", bytes: text(JSON.stringify(manifest)) },
+    ];
+    expect(refusal(() => verifyPack(files)).code).toBe("BAD_PACK");
+  });
+
   it("refuses a pack whose file is not the one the manifest lists", () => {
     const changed = pack.files.map((file) => ({ name: file.name, bytes: file.bytes.slice() }));
     changed[1]!.bytes[changed[1]!.bytes.length - 1]! ^= 1;
@@ -381,6 +392,20 @@ describe("planInstall and the lock file", () => {
     project.set("assets/crate/crate_small.glb", "edited");
     project.delete("assets/crate/crate_large.glb");
     expect(lockStatus(pinned, (path) => project.get(path))).toMatchObject({ ok: false, packs: [{ matches: false, counts: { same: 1, changed: 1, missing: 1 }, changed: ["assets/crate/crate_small.glb"], missing: ["assets/crate/crate_large.glb"] }] });
+  });
+
+  it("keeps the installed models and manifest under the named pack folder", () => {
+    const lock = planInstall(first, undefined, nothing).lock;
+    for (const change of [
+      (pack: LockFile["packs"][number]) => { pack.into = "assets/another"; },
+      (pack: LockFile["packs"][number]) => { pack.manifest = "other.pack.json"; },
+      (pack: LockFile["packs"][number]) => { pack.files.find((file) => file.role === "model")!.path = "notes.txt"; },
+      (pack: LockFile["packs"][number]) => { pack.files.find((file) => file.role === "manifest")!.path = "other.pack.json"; },
+    ]) {
+      const changed = structuredClone(lock);
+      change(changed.packs[0]!);
+      expect(refusal(() => parseLock(JSON.stringify(changed))).code).toBe("BAD_LOCK");
+    }
   });
 
   it("refuses a lock file that is not one, and one that points outside the project", () => {

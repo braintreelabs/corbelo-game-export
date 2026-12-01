@@ -85,7 +85,7 @@ interface SeenWalk {
   legs: SeenLeg[];
 }
 
-type Step = Record<string, unknown> & { do: "scene" | "edit" | "material" | "library" | "paint" | "walk" };
+type Step = Record<string, unknown> & { do: "manifest" | "scene" | "edit" | "material" | "library" | "paint" | "walk" };
 
 /** A throwaway Godot project in a folder whose name has spaces. */
 function newProject(addon: boolean): string {
@@ -165,6 +165,32 @@ function expectRoomWalked(walk: SeenWalk, blocked: SeenWalk): void {
   expect(blocked.legs[0]!.feet[0]).toBeCloseTo(4.4 - 0.5, 2);
   expect(blocked.legs[0]!.onWall).toBe(true);
 }
+
+describe.skipIf(!usable)("Godot manifest reader", () => {
+  it("accepts only a pack's own GLBs for scenes, materials and mesh library items", () => {
+    const project = newProject(true);
+    try {
+      const files = [{ name: "piece.glb" }];
+      const examples = [
+        { files },
+        { files: [{ name: "notes.txt" }] },
+        { files, scenes: [{ name: "art/piece.glb" }] },
+        { files, materials: [{ name: "Stone", files: ["other.glb"] }] },
+        { files, kit: { meshLibrary: { items: [{ file: "other.glb" }] } } },
+        { files, name: "another-name" },
+      ];
+      const steps = examples.map((example, i): Step => {
+        const name = `test${i}`;
+        const file = `${name}.pack.json`;
+        writeFileSync(join(project, file), JSON.stringify({ schema: 1, name, profile: "godot4", ...example }));
+        return { do: "manifest", path: `res://${file}` };
+      });
+      expect(prove(project, steps)).toEqual([true, false, false, false, false, false]);
+    } finally {
+      rmSync(project, { recursive: true, force: true });
+    }
+  });
+});
 
 describe.skipIf(!usable)("a kit's closed room in Godot 4", () => {
   let project: string;

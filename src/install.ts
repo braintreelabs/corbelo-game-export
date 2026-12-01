@@ -3,7 +3,7 @@ import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSy
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { inflateRawSync } from "node:zlib";
 import { refuse } from "./errors.js";
-import { LOCK_FILE_NAME, lockJson, lockStatus, parseLock, pinLock, planInstall, verifyPack, type InstallOptions, type InstallPlan, type LockFile, type LockStatus, type VerifiedPack } from "./lock.js";
+import { isPackModelFile, LOCK_FILE_NAME, lockJson, lockStatus, parseLock, pinLock, planInstall, verifyPack, type InstallOptions, type InstallPlan, type LockFile, type LockStatus, type VerifiedPack } from "./lock.js";
 import { readZip } from "./unzip.js";
 import type { ZipEntry } from "./zip.js";
 
@@ -120,9 +120,9 @@ export function readPackFiles(path: string): ZipEntry[] {
   const listed = (key: string): unknown[] => (typeof manifest === "object" && manifest !== null && Array.isArray((manifest as Record<string, unknown>)[key]) ? ((manifest as Record<string, unknown>)[key] as unknown[]) : []);
   for (const entry of [...listed("files"), ...listed("scenes")]) {
     const name = typeof entry === "object" && entry !== null ? (entry as { name?: unknown }).name : undefined;
-    // A name that is not a plain path inside the folder is left for verifyPack to refuse.
-    if (typeof name !== "string" || name === "" || name.includes("\\") || name.split("/").some((part) => part === "" || part === "." || part === "..")) continue;
-    const place = join(from, ...name.split("/"));
+    // verifyPack reports invalid entries. Only open files permitted by the manifest schema.
+    if (!isPackModelFile(name)) continue;
+    const place = join(from, name);
     if (statOf(place)?.isFile() === true) files.push({ name, bytes: readFileSync(place) });
   }
   return files;

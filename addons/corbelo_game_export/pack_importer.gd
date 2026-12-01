@@ -36,12 +36,12 @@ static func find_manifests(folder: String) -> PackedStringArray:
 	var names := dir.get_files()
 	names.sort()
 	for name in names:
-		if name.ends_with(MANIFEST_SUFFIX):
+		if name.ends_with(MANIFEST_SUFFIX) and not dir.is_link(name):
 			found.append(folder.path_join(name))
 	var folders := dir.get_directories()
 	folders.sort()
 	for name in folders:
-		if name.begins_with(".") or (folder == "res://" and name == "addons"):
+		if name.begins_with(".") or dir.is_link(name) or (folder == "res://" and name == "addons"):
 			continue
 		found.append_array(find_manifests(folder.path_join(name)))
 	return found
@@ -55,6 +55,43 @@ static func read_manifest(path: String) -> Dictionary:
 	var manifest: Dictionary = json.data
 	if int(manifest.get("schema", 0)) != 1 or not manifest.get("name") is String or not manifest.get("files") is Array:
 		return {}
+	var pack: String = manifest["name"]
+	if not pack.is_valid_filename() or pack.begins_with(".") or path.get_file() != pack + MANIFEST_SUFFIX:
+		return {}
+	var dir := DirAccess.open(path.get_base_dir())
+	if dir == null or dir.is_link(path.get_file()) or dir.is_link(MATERIALS_FOLDER) or dir.is_link(pack + ".meshlib") or dir.is_link(pack + "_gridmap.tscn"):
+		return {}
+	if not manifest.get("scenes", []) is Array or not manifest.get("materials", []) is Array:
+		return {}
+	var models := {}
+	var folded := {}
+	var filename := RegEx.create_from_string("^[A-Za-z0-9_.-]+\\.glb\\z")
+	for entry in entries(manifest):
+		if not entry is Dictionary or not entry.get("name") is String:
+			return {}
+		var file: String = entry["name"]
+		if filename.search(file) == null or folded.has(file.to_lower()) or dir.is_link(file) or dir.is_link(file + ".import") or dir.is_link(file.get_basename() + ".tscn"):
+			return {}
+		models[file] = true
+		folded[file.to_lower()] = true
+	var material_dir := DirAccess.open(path.get_base_dir().path_join(MATERIALS_FOLDER)) if dir.dir_exists(MATERIALS_FOLDER) else null
+	for material in manifest.get("materials", []):
+		if not material is Dictionary or not material.get("name") is String or not material.get("files") is Array:
+			return {}
+		if material_dir != null and material_dir.is_link(str(material["name"]).validate_filename() + ".tres"):
+			return {}
+		for file in material["files"]:
+			if not models.has(file):
+				return {}
+	var kit: Variant = manifest.get("kit", {})
+	if not kit is Dictionary or not kit.get("meshLibrary", {}) is Dictionary:
+		return {}
+	var items: Variant = kit.get("meshLibrary", {}).get("items", [])
+	if not items is Array:
+		return {}
+	for item in items:
+		if not item is Dictionary or not models.has(item.get("file")):
+			return {}
 	return manifest
 
 
@@ -74,7 +111,7 @@ static func listing(folder: String, file: String) -> Dictionary:
 	if dir == null:
 		return {}
 	for name in dir.get_files():
-		if not name.ends_with(MANIFEST_SUFFIX):
+		if not name.ends_with(MANIFEST_SUFFIX) or dir.is_link(name):
 			continue
 		var manifest := read_manifest(folder.path_join(name))
 		if manifest.is_empty() or manifest.get("profile", "") != PROFILE:
@@ -315,7 +352,7 @@ static func _make_scenes(folder: String, ready: Array, report: Dictionary) -> vo
 		if packed == null or packed.get_state().get_node_count() == 0:
 			report["errors"].append("%s did not import as a scene" % path)
 			continue
-		var base := "path=\"%s\"" % path
+		var base := "path=\"%s\"" % path.c_escape()
 		var base_id := ResourceLoader.get_resource_uid(path)
 		if base_id != ResourceUID.INVALID_ID:
 			base = "uid=\"%s\" %s" % [ResourceUID.id_to_text(base_id), base]
