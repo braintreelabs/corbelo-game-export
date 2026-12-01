@@ -1,3 +1,4 @@
+import { packReadLimits } from "./pack-read-limits.js";
 import { mkdirSync, readSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { ASSET_BUDGETS, checkGameAsset } from "./checks.js";
@@ -11,7 +12,6 @@ import { exportGamePack, packToZip } from "./pack.js";
 import { readBoundedFile } from "./read-file.js";
 import { JSON_FILE_BYTES, MODEL_FILE_BYTES, parseInputJson } from "./read-limits.js";
 import { readStl } from "./stl.js";
-import { packReadLimits } from "./unzip.js";
 import { VERSION } from "./version.js";
 export { installPack, pinProject, projectStatus, readPackFiles, readPackFrom } from "./install.js";
 const JOB_KEYS = ["bodies", "source", "profile", "pivot", "placement", "creaseAngle", "normals", "weldTolerance", "maxTriangles", "colorSpace", "provenance", "output"];

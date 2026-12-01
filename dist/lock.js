@@ -1,3 +1,4 @@
+import { packReadLimits } from "./pack-read-limits.js";
 import { parseInputJson } from "./read-limits.js";
 import { refuse } from "./errors.js";
 import { sha256Hex } from "./sha256.js";
@@ -31,12 +32,21 @@ export function isPackModelFile(name) {
  * as `PACK_MISMATCH`: a file the manifest lists that is missing, has another size, or has
  * another SHA-256. Files the manifest does not list are named in `ignored` and left out.
  */
-export function verifyPack(files) {
+export function verifyPack(files, requested) {
     if (!Array.isArray(files))
         refuse("BAD_PACK", "verifyPack needs the pack's files as a list of { name, bytes }.");
+    const limits = packReadLimits(requested);
+    if (files.length > limits.maxEntries)
+        refuse("BAD_PACK", "The pack has too many files.");
+    let remaining = limits.maxTotalBytes;
     for (const [at, file] of files.entries()) {
         if (!isRecord(file) || typeof file["name"] !== "string" || !(file["bytes"] instanceof Uint8Array))
             refuse("BAD_PACK", `File ${at} of the pack must be { name, bytes } with bytes as a Uint8Array.`);
+        remaining -= file.bytes.length;
+        if (remaining < 0 || file.bytes.length > limits.maxFileBytes)
+            refuse("BAD_PACK", "The pack exceeds the file byte limit.");
+        if (file.name.length > 0xffff || file.name.split("/").length > limits.maxDepth)
+            refuse("BAD_PACK", "A pack filename exceeds the path limit.");
     }
     const manifests = files.filter((file) => file.name.endsWith(MANIFEST_SUFFIX));
     if (manifests.length === 0)

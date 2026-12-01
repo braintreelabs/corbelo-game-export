@@ -1,3 +1,4 @@
+import { packReadLimits } from "./pack-read-limits.js";
 import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, mkdtempSync, opendirSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -6,7 +7,7 @@ import { refuse } from "./errors.js";
 import { isPackModelFile, LOCK_FILE_NAME, lockJson, lockStatus, parseLock, pinLock, planInstall, verifyPack } from "./lock.js";
 import { JSON_FILE_BYTES, MODEL_FILE_BYTES, parseInputJson } from "./read-limits.js";
 import { readBoundedFile } from "./read-file.js";
-import { packReadLimits, readZip } from "./unzip.js";
+import { readZip } from "./unzip.js";
 const codeOf = (error) => error.code;
 /** `lstat`, or `undefined` when nothing is there. */
 function statOf(path) {

@@ -130,10 +130,10 @@ describe("package", () => {
   it("charges for kits, blockouts and installs only where they are used", async () => {
     // Installing is reading an archive, checking a pack and planning: no exporter and no kit.
     const unzip = await bundle("readZip");
-    expect(used(unzip.modules)).toEqual(["errors", "read-limits", "unzip", "zip"]);
+    expect(used(unzip.modules)).toEqual(["errors", "pack-read-limits", "read-limits", "unzip", "zip"]);
     expect(unzip.code.length).toBeLessThan(5_000);
     const verify = await bundle("verifyPack");
-    expect(used(verify.modules)).toEqual(["errors", "lock", "read-limits", "sha256"]);
+    expect(used(verify.modules)).toEqual(["errors", "lock", "pack-read-limits", "read-limits", "sha256"]);
     expect(verify.code.length).toBeLessThan(7_000);
     const plan = await bundle("planInstall");
     expect(used(plan.modules)).toEqual(["errors", "lock"]);

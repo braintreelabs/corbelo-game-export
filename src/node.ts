@@ -1,3 +1,4 @@
+import { packReadLimits, type PackReadLimits } from "./pack-read-limits.js";
 import { mkdirSync, readSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { ASSET_BUDGETS, checkGameAsset, type AssetClass, type CheckOptions, type CheckReport } from "./checks.js";
@@ -26,7 +27,6 @@ import type {
   SourceSpace,
   SurfaceMesh,
 } from "./types.js";
-import { packReadLimits, type PackReadLimits } from "./unzip.js";
 import { VERSION } from "./version.js";
 
 export { installPack, pinProject, projectStatus, readPackFiles, readPackFrom, type InstallResult, type ProjectStatus } from "./install.js";

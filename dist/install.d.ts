@@ -1,5 +1,5 @@
+import { type PackReadLimits } from "./pack-read-limits.js";
 import { type InstallOptions, type InstallPlan, type LockStatus, type VerifiedPack } from "./lock.js";
-import { type PackReadLimits } from "./unzip.js";
 import type { ZipEntry } from "./zip.js";
 /** What an install did, or with `dryRun` what it would do. Paths in `changes` are from the root of the project. */
 export interface InstallResult extends Omit<InstallPlan, "write" | "remove" | "lock"> {

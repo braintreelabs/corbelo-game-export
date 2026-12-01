@@ -1,3 +1,4 @@
+import { packReadLimits, type PackReadLimits } from "./pack-read-limits.js";
 import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, mkdtempSync, opendirSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync, type Stats } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -6,7 +7,7 @@ import { refuse } from "./errors.js";
 import { isPackModelFile, LOCK_FILE_NAME, lockJson, lockStatus, parseLock, pinLock, planInstall, verifyPack, type InstallOptions, type InstallPlan, type LockFile, type LockStatus, type VerifiedPack } from "./lock.js";
 import { JSON_FILE_BYTES, MODEL_FILE_BYTES, parseInputJson } from "./read-limits.js";
 import { readBoundedFile } from "./read-file.js";
-import { packReadLimits, readZip, type PackReadLimits } from "./unzip.js";
+import { readZip } from "./unzip.js";
 import type { ZipEntry } from "./zip.js";
 
 /** What an install did, or with `dryRun` what it would do. Paths in `changes` are from the root of the project. */

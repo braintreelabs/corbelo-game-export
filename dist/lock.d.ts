@@ -1,3 +1,4 @@
+import { type PackReadLimits } from "./pack-read-limits.js";
 import type { PackManifest } from "./pack.js";
 import type { JsonValue } from "./types.js";
 import type { ZipEntry } from "./zip.js";
@@ -84,7 +85,7 @@ export declare function isPackModelFile(name: unknown): name is string;
  * as `PACK_MISMATCH`: a file the manifest lists that is missing, has another size, or has
  * another SHA-256. Files the manifest does not list are named in `ignored` and left out.
  */
-export declare function verifyPack(files: readonly ZipEntry[]): VerifiedPack;
+export declare function verifyPack(files: readonly ZipEntry[], requested?: Partial<PackReadLimits>): VerifiedPack;
 /**
  * The lock file as text. A pack's own facts are one to a line, and each of its files is one
  * line, so a new revision of a pack changes one line for each file that changed and a few

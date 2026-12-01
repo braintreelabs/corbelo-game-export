@@ -203,6 +203,19 @@ describe("readZip", () => {
 describe("verifyPack", () => {
   const pack = crates("r1");
 
+  it("checks budgets when the caller supplies the pack files directly", () => {
+    const limits = {
+      maxEntries: pack.files.length,
+      maxFileBytes: Math.max(...pack.files.map((file) => file.bytes.length)),
+      maxTotalBytes: pack.files.reduce((bytes, file) => bytes + file.bytes.length, 0),
+      maxDepth: 1,
+    };
+    expect(verifyPack(pack.files, limits).name).toBe("crate");
+    for (const key of Object.keys(limits) as (keyof typeof limits)[]) {
+      expect(refusal(() => verifyPack(pack.files, { ...limits, [key]: limits[key] - 1 })).code, key).toBe("BAD_PACK");
+    }
+  });
+
   it("takes a pack whose files are the ones its manifest lists", () => {
     const verified = verifyPack(pack.files);
     expect(verified.name).toBe("crate");
