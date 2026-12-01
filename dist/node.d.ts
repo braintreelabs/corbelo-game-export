@@ -4,6 +4,7 @@ import { type KitPackInput } from "./kit-pack.js";
 import type { KitPieceInput } from "./kit.js";
 import { type GamePack } from "./pack.js";
 import type { AssetOptions, AttachPointInput, ColorInput, ExportOptions, JsonValue, PackFacts, SourceSpace } from "./types.js";
+import { type PackReadLimits } from "./unzip.js";
 export { installPack, pinProject, projectStatus, readPackFiles, readPackFrom, type InstallResult, type ProjectStatus } from "./install.js";
 /** One body of a job: an STL file plus what the file cannot say about itself. */
 export interface JobBody {
@@ -58,6 +59,7 @@ export interface JobResult {
     bytes: number;
     report: PackFacts;
 }
+type JobFileLimits = Partial<Pick<PackReadLimits, "maxEntries" | "maxFileBytes" | "maxTotalBytes">>;
 /**
  * Runs a job file: reads its STL bodies, exports them and writes the GLB and the facts JSON.
  * `overrides` replace the job's output paths and are taken relative to the working directory.
@@ -65,6 +67,7 @@ export interface JobResult {
 export declare function runJob(jobPath: string, overrides?: {
     glb?: string;
     facts?: string;
+    limits?: JobFileLimits;
 }): JobResult;
 /** A lower detail level of a body in a pack job. Every path is relative to the job's folder. */
 export interface PackJobLod {
@@ -137,6 +140,8 @@ export interface KitJob extends Omit<KitPackInput, "kernel" | "pieces" | "checks
     };
 }
 export interface PackJobOptions {
+    /** Optional lower limits for the files this job reads across all pieces and rows. */
+    limits?: JobFileLimits;
     /** The folder paths in the job are relative to. Default: the working directory. */
     base?: string;
     /** Replace the job's output paths. Relative to the working directory. */

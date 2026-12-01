@@ -78,6 +78,16 @@ const postJob = {
   output: { dir: "out/post", zip: "out/post.zip" },
 };
 
+it("shares the file and byte budgets across all models in a job", async () => {
+  const path = "parts/crate-small.stl";
+  const bytes = readFileSync(join(dir, path)).length;
+  const job = { name: "blocks", source: { unit: 0.001, up: "Z" }, bodies: [{ name: "one", stl: path }, { name: "two", stl: path }], checks: false };
+  const limits = { maxTotalBytes: bytes * 2, maxEntries: 2 };
+  expect((await runPackJob(job, { base: dir, limits })).files).toHaveLength(2);
+  await expect(runPackJob(job, { base: dir, limits: { ...limits, maxEntries: 1 } }).then((result) => result.name)).rejects.toMatchObject({ code: "BAD_JOB" });
+  await expect(runPackJob(job, { base: dir, limits: { ...limits, maxTotalBytes: bytes * 2 - 1 } }).then((result) => result.name)).rejects.toMatchObject({ code: "BAD_JOB" });
+});
+
 describe("pack command", () => {
   it("runs a job file, writes the folder and the archive and prints one line about them", async () => {
     const { code, out, err } = await command(["pack", writeJob("post.json", postJob)]);

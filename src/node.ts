@@ -10,7 +10,7 @@ import { exportKitPack, type KitPackInput } from "./kit-pack.js";
 import type { KitPieceInput } from "./kit.js";
 import { exportGamePack, packToZip, type GamePack, type PackInput } from "./pack.js";
 import { readBoundedFile } from "./read-file.js";
-import { MODEL_FILE_BYTES } from "./read-limits.js";
+import { JSON_FILE_BYTES, MODEL_FILE_BYTES } from "./read-limits.js";
 import { readStl } from "./stl.js";
 import type {
   AssetBodyInput,
@@ -26,6 +26,7 @@ import type {
   SourceSpace,
   SurfaceMesh,
 } from "./types.js";
+import { packReadLimits, type PackReadLimits } from "./unzip.js";
 import { VERSION } from "./version.js";
 
 export { installPack, pinProject, projectStatus, readPackFiles, readPackFrom, type InstallResult, type ProjectStatus } from "./install.js";
@@ -97,14 +98,33 @@ function refuseUnknownKeys(value: Record<string, unknown>, allowed: readonly str
   }
 }
 
-function readFile(path: string, what: string, maxBytes?: number): Uint8Array {
+function readFile(path: string, what: string, maxBytes = JSON_FILE_BYTES): Uint8Array {
   try {
-    return maxBytes === undefined ? readFileSync(path) : readBoundedFile(path, maxBytes, "BAD_JOB");
+    return readBoundedFile(path, maxBytes, "BAD_JOB");
   } catch (error) {
     if (error instanceof GameExportError) throw error;
     return refuse("BAD_JOB", `Cannot read ${what} ${path}: ${(error as NodeJS.ErrnoException).code ?? (error as Error).message}.`);
   }
 }
+
+type JobFileLimits = Partial<Pick<PackReadLimits, "maxEntries" | "maxFileBytes" | "maxTotalBytes">>;
+
+function jobFiles(base: string, requested?: JobFileLimits) {
+  const limits = packReadLimits(requested);
+  let remaining = limits.maxTotalBytes;
+  let count = 0;
+  return {
+    base,
+    read(path: string, what: string, maxBytes = JSON_FILE_BYTES) {
+      if (++count > limits.maxEntries) refuse("BAD_JOB", "The job references too many files.");
+      const bytes = readFile(path, what, Math.min(remaining, limits.maxFileBytes, maxBytes));
+      remaining -= bytes.length;
+      return bytes;
+    },
+  };
+}
+
+type JobFiles = ReturnType<typeof jobFiles>;
 
 interface ListKind {
   what: string;
@@ -123,15 +143,15 @@ const SURFACE_OF: ListKind = { what: "refinement", holds: "one whole number per 
  * hold. What is in the array, and how many entries it needs, is for the exporter to check.
  * `where` starts the message of a refusal and `key` is the key as the job spells it.
  */
-function readList(value: unknown, key: string, where: string, base: string, kind: ListKind): unknown[] | undefined {
+function readList(value: unknown, key: string, where: string, files: JobFiles, kind: ListKind): unknown[] | undefined {
   if (value === undefined) return undefined;
   if (typeof value !== "string" || value === "") {
     refuse("BAD_JOB", `${where}: "${key}" must be the path of a JSON file holding ${kind.holds}.`);
   }
-  const path = resolve(base, value);
+  const path = resolve(files.base, value);
   let list: unknown;
   try {
-    list = JSON.parse(new TextDecoder().decode(readFile(path, `${kind.what} file`)));
+    list = JSON.parse(new TextDecoder().decode(files.read(path, `${kind.what} file`)));
   } catch (error) {
     if (error instanceof GameExportError) throw error;
     refuse(kind.code, `${where} (${path}): the ${kind.what} file is not valid JSON.`);
@@ -141,9 +161,9 @@ function readList(value: unknown, key: string, where: string, base: string, kind
 }
 
 /** Reads an STL file a job names. `where` starts the message of a refusal. */
-function readStlFile(path: string, where: string): Float32Array {
+function readStlFile(files: JobFiles, path: string, where: string): Float32Array {
   try {
-    return readStl(readFile(path, "STL file", MODEL_FILE_BYTES)).positions;
+    return readStl(files.read(path, "STL file", MODEL_FILE_BYTES)).positions;
   } catch (error) {
     if (error instanceof GameExportError && error.code === "BAD_STL") refuse("BAD_STL", `${where} (${path}): ${error.message}`);
     throw error;
@@ -151,7 +171,7 @@ function readStlFile(path: string, where: string): Float32Array {
 }
 
 /** Reads `refines` of a body or of a lower detail level: the STL of each surface and the lists that say where each triangle lies. */
-function readRefines(value: unknown, where: string, base: string): BodyInput["refines"] {
+function readRefines(value: unknown, where: string, files: JobFiles): BodyInput["refines"] {
   if (!isRecord(value)) refuse("BAD_JOB", `${where}: "refines" must be an object with "surfaces" and "triangleOf".`);
   refuseUnknownKeys(value, REFINES_KEYS, `${where}: "refines"`);
   const listed = value["surfaces"];
@@ -161,14 +181,14 @@ function readRefines(value: unknown, where: string, base: string): BodyInput["re
     if (!isRecord(entry)) refuse("BAD_JOB", `${surfaceWhere} must be an object with "stl".`);
     refuseUnknownKeys(entry, SURFACE_KEYS, surfaceWhere);
     if (typeof entry["stl"] !== "string" || entry["stl"] === "") refuse("BAD_JOB", `${surfaceWhere} needs an "stl" file path.`);
-    const surface: SurfaceMesh = { positions: readStlFile(resolve(base, entry["stl"]), surfaceWhere) };
-    const faceIds = readList(entry["faceIds"], "faceIds", surfaceWhere, base, FACE_IDS);
+    const surface: SurfaceMesh = { positions: readStlFile(files, resolve(files.base, entry["stl"]), surfaceWhere) };
+    const faceIds = readList(entry["faceIds"], "faceIds", surfaceWhere, files, FACE_IDS);
     if (faceIds !== undefined) surface.faceIds = faceIds as number[];
     return surface;
   });
-  const triangleOf = readList(value["triangleOf"], "refines.triangleOf", where, base, TRIANGLE_OF);
+  const triangleOf = readList(value["triangleOf"], "refines.triangleOf", where, files, TRIANGLE_OF);
   if (triangleOf === undefined) refuse("BAD_JOB", `${where}: "refines" needs "triangleOf", the path of a JSON file holding ${TRIANGLE_OF.holds}.`);
-  const surfaceOf = readList(value["surfaceOf"], "refines.surfaceOf", where, base, SURFACE_OF);
+  const surfaceOf = readList(value["surfaceOf"], "refines.surfaceOf", where, files, SURFACE_OF);
   return { surfaces, triangleOf: triangleOf as number[], ...(surfaceOf !== undefined ? { surfaceOf: surfaceOf as number[] } : {}) };
 }
 
@@ -176,23 +196,23 @@ function readRefines(value: unknown, where: string, base: string): BodyInput["re
  * Reads one body of a job: its STL file and the files that say what an STL cannot. `label` names
  * the body before its own name is known. Returns the entry too, for what a pack job adds to it.
  */
-function readBody(entry: unknown, label: string, base: string, keys: readonly string[]): { body: BodyInput; entry: Record<string, unknown>; where: string } {
+function readBody(entry: unknown, label: string, files: JobFiles, keys: readonly string[]): { body: BodyInput; entry: Record<string, unknown>; where: string } {
   if (!isRecord(entry)) refuse("BAD_JOB", `${label} must be an object with "name" and "stl".`);
   refuseUnknownKeys(entry, keys, label);
   if (typeof entry["name"] !== "string" || entry["name"].trim() === "") refuse("BAD_JOB", `${label} needs a "name".`);
   if (typeof entry["stl"] !== "string" || entry["stl"] === "") refuse("BAD_JOB", `Body "${entry["name"]}" needs an "stl" file path.`);
   const where = `Body "${entry["name"]}"`;
-  const body: BodyInput = { name: entry["name"], positions: readStlFile(resolve(base, entry["stl"]), where) };
+  const body: BodyInput = { name: entry["name"], positions: readStlFile(files, resolve(files.base, entry["stl"]), where) };
   if (entry["color"] !== undefined) body.color = entry["color"] as ColorInput;
   if (entry["materialName"] !== undefined) body.materialName = entry["materialName"] as string;
   // The exporter checks each list's length against the triangles, and what the entries are.
-  const faceIds = readList(entry["faceIds"], "faceIds", where, base, FACE_IDS);
+  const faceIds = readList(entry["faceIds"], "faceIds", where, files, FACE_IDS);
   if (faceIds !== undefined) body.faceIds = faceIds as number[];
-  const faceColors = readList(entry["faceColors"], "faceColors", where, base, FACE_COLORS);
+  const faceColors = readList(entry["faceColors"], "faceColors", where, files, FACE_COLORS);
   if (faceColors !== undefined) body.faceColors = faceColors as (ColorInput | null)[];
   // Written into the job itself: a name for each colour is short. The exporter checks it.
   if (entry["faceMaterialNames"] !== undefined) body.faceMaterialNames = entry["faceMaterialNames"] as Record<string, string>;
-  if (entry["refines"] !== undefined) body.refines = readRefines(entry["refines"], where, base);
+  if (entry["refines"] !== undefined) body.refines = readRefines(entry["refines"], where, files);
   return { body, entry, where };
 }
 
@@ -200,12 +220,13 @@ function readBody(entry: unknown, label: string, base: string, keys: readonly st
  * Runs a job file: reads its STL bodies, exports them and writes the GLB and the facts JSON.
  * `overrides` replace the job's output paths and are taken relative to the working directory.
  */
-export function runJob(jobPath: string, overrides: { glb?: string; facts?: string } = {}): JobResult {
+export function runJob(jobPath: string, overrides: { glb?: string; facts?: string; limits?: JobFileLimits } = {}): JobResult {
   const jobFile = resolve(jobPath);
   const base = dirname(jobFile);
+  const files = jobFiles(base, overrides.limits);
   let job: unknown;
   try {
-    job = JSON.parse(new TextDecoder().decode(readFile(jobFile, "job file")));
+    job = JSON.parse(new TextDecoder().decode(files.read(jobFile, "job file")));
   } catch (error) {
     if (error instanceof GameExportError) throw error;
     refuse("BAD_JOB", `The job file ${jobFile} is not valid JSON: ${(error as Error).message}`);
@@ -230,7 +251,7 @@ export function runJob(jobPath: string, overrides: { glb?: string; facts?: strin
         ? resolve(base, output["facts"])
         : glb.replace(/\.glb$/i, "") + ".facts.json";
 
-  const bodies: BodyInput[] = job["bodies"].map((entry: unknown, index: number) => readBody(entry, `Body ${index}`, base, BODY_KEYS).body);
+  const bodies: BodyInput[] = job["bodies"].map((entry: unknown, index: number) => readBody(entry, `Body ${index}`, files, BODY_KEYS).body);
 
   const { bodies: _bodies, output: _output, ...options } = job;
   const result = exportGameGlb({ ...(options as unknown as Omit<ExportInput, "bodies">), bodies });
@@ -303,6 +324,8 @@ export interface KitJob extends Omit<KitPackInput, "kernel" | "pieces" | "checks
 }
 
 export interface PackJobOptions {
+  /** Optional lower limits for the files this job reads across all pieces and rows. */
+  limits?: JobFileLimits;
   /** The folder paths in the job are relative to. Default: the working directory. */
   base?: string;
   /** Replace the job's output paths. Relative to the working directory. */
@@ -361,8 +384,8 @@ const PACK_OUTPUT_KEYS = ["dir", "zip"];
 /** The kernel a job may name, and so the only package the command line ever loads by name. */
 const KERNEL_PACKAGE = "manifold-3d";
 
-function readPackBody(value: unknown, label: string, base: string): AssetBodyInput {
-  const { body, entry, where } = readBody(value, label, base, PACK_BODY_KEYS);
+function readPackBody(value: unknown, label: string, files: JobFiles): AssetBodyInput {
+  const { body, entry, where } = readBody(value, label, files, PACK_BODY_KEYS);
   const asset: AssetBodyInput = body;
   if (entry["lods"] !== undefined) {
     if (!Array.isArray(entry["lods"])) refuse("BAD_JOB", `${where}: "lods" must be a list of { "stl" }, the nearest to full detail first.`);
@@ -371,12 +394,12 @@ function readPackBody(value: unknown, label: string, base: string): AssetBodyInp
       if (!isRecord(level)) refuse("BAD_JOB", `${levelWhere} must be an object with "stl".`);
       refuseUnknownKeys(level, LOD_KEYS, levelWhere);
       if (typeof level["stl"] !== "string" || level["stl"] === "") refuse("BAD_JOB", `${levelWhere} needs an "stl" file path.`);
-      const lod: { -readonly [key in keyof LodInput]: LodInput[key] } = { positions: readStlFile(resolve(base, level["stl"]), levelWhere) };
-      const faceIds = readList(level["faceIds"], "faceIds", levelWhere, base, FACE_IDS);
+      const lod: { -readonly [key in keyof LodInput]: LodInput[key] } = { positions: readStlFile(files, resolve(files.base, level["stl"]), levelWhere) };
+      const faceIds = readList(level["faceIds"], "faceIds", levelWhere, files, FACE_IDS);
       if (faceIds !== undefined) lod.faceIds = faceIds as number[];
-      const faceColors = readList(level["faceColors"], "faceColors", levelWhere, base, FACE_COLORS);
+      const faceColors = readList(level["faceColors"], "faceColors", levelWhere, files, FACE_COLORS);
       if (faceColors !== undefined) lod.faceColors = faceColors as (ColorInput | null)[];
-      if (level["refines"] !== undefined) lod.refines = readRefines(level["refines"], levelWhere, base);
+      if (level["refines"] !== undefined) lod.refines = readRefines(level["refines"], levelWhere, files);
       return lod;
     });
   }
@@ -387,7 +410,7 @@ function readPackBody(value: unknown, label: string, base: string): AssetBodyInp
       if (!isRecord(piece)) refuse("BAD_JOB", `${pieceWhere} must be an object with "stl".`);
       refuseUnknownKeys(piece, PIECE_KEYS, pieceWhere);
       if (typeof piece["stl"] !== "string" || piece["stl"] === "") refuse("BAD_JOB", `${pieceWhere} needs an "stl" file path.`);
-      return { positions: readStlFile(resolve(base, piece["stl"]), pieceWhere) };
+      return { positions: readStlFile(files, resolve(files.base, piece["stl"]), pieceWhere) };
     });
   }
   const rest = entry["collisionRemainder"];
@@ -396,16 +419,16 @@ function readPackBody(value: unknown, label: string, base: string): AssetBodyInp
     if (!isRecord(rest)) refuse("BAD_JOB", `${restWhere} must be an object with "stl".`);
     refuseUnknownKeys(rest, PIECE_KEYS, restWhere);
     if (typeof rest["stl"] !== "string" || rest["stl"] === "") refuse("BAD_JOB", `${restWhere} needs an "stl" file path.`);
-    asset.collisionRemainder = { positions: readStlFile(resolve(base, rest["stl"]), restWhere) };
+    asset.collisionRemainder = { positions: readStlFile(files, resolve(files.base, rest["stl"]), restWhere) };
   }
   // Written into the job itself. The exporter checks them.
   if (entry["attachPoints"] !== undefined) asset.attachPoints = entry["attachPoints"] as AttachPointInput[];
   return asset;
 }
 
-function readPackBodies(value: unknown, owner: string, base: string): AssetBodyInput[] {
+function readPackBodies(value: unknown, owner: string, files: JobFiles): AssetBodyInput[] {
   if (!Array.isArray(value) || value.length === 0) refuse("BAD_JOB", `${owner} needs a "bodies" list with at least one body.`);
-  return value.map((entry: unknown, index: number) => readPackBody(entry, `${owner === "The job" ? "Body" : `${owner}, body`} ${index}`, base));
+  return value.map((entry: unknown, index: number) => readPackBody(entry, `${owner === "The job" ? "Body" : `${owner}, body`} ${index}`, files));
 }
 
 async function loadKernel(): Promise<CollisionKernel> {
@@ -429,6 +452,7 @@ async function loadKernel(): Promise<CollisionKernel> {
  */
 export async function runPackJob(job: unknown, options: PackJobOptions = {}): Promise<PackJobResult> {
   const base = resolve(options.base ?? ".");
+  const files = jobFiles(base, options.limits);
   if (!isRecord(job)) refuse("BAD_JOB", "A pack job must be a JSON object.");
   const isKit = job["pieces"] !== undefined;
   refuseUnknownKeys(job, isKit ? KIT_JOB_KEYS : PACK_JOB_KEYS, "The job");
@@ -457,9 +481,9 @@ export async function runPackJob(job: unknown, options: PackJobOptions = {}): Pr
       const { bodies: _pieceBodies, glb: _glb, ...given } = piece;
       if (piece["glb"] !== undefined) {
         if (typeof piece["glb"] !== "string" || piece["glb"] === "") refuse("BAD_JOB", `${where}: "glb" must be the path of a GLB this package wrote.`);
-        return { ...(given as unknown as KitPieceInput), glb: readFile(resolve(base, piece["glb"]), "GLB file", MODEL_FILE_BYTES) };
+        return { ...(given as unknown as KitPieceInput), glb: files.read(resolve(base, piece["glb"]), "GLB file", MODEL_FILE_BYTES) };
       }
-      return { ...(given as unknown as KitPieceInput), bodies: readPackBodies(piece["bodies"], where, base) };
+      return { ...(given as unknown as KitPieceInput), bodies: readPackBodies(piece["bodies"], where, files) };
     });
     const kitInput = { ...rest, pieces } as unknown as KitPackInput;
     // The kit checks measure what two pieces both fill with the same kernel.
@@ -469,14 +493,14 @@ export async function runPackJob(job: unknown, options: PackJobOptions = {}): Pr
   }
   const input = { ...rest } as unknown as PackInput;
   if (job["bodies"] !== undefined) {
-    input.bodies = readPackBodies(job["bodies"], "The job", base);
+    input.bodies = readPackBodies(job["bodies"], "The job", files);
   } else {
     if (!Array.isArray(job["rows"]) || job["rows"].length === 0) refuse("BAD_JOB", "\"rows\" must be a list with at least one row.");
     input.rows = job["rows"].map((row: unknown, at: number) => {
       if (!isRecord(row)) refuse("BAD_JOB", `Row ${at} must be an object with "name" and "bodies".`);
       refuseUnknownKeys(row, ROW_KEYS, `Row ${at}`);
       if (typeof row["name"] !== "string" || row["name"].trim() === "") refuse("BAD_JOB", `Row ${at} needs a "name".`);
-      const bodies = readPackBodies(row["bodies"], `Row "${row["name"]}"`, base);
+      const bodies = readPackBodies(row["bodies"], `Row "${row["name"]}"`, files);
       return { name: row["name"], bodies, ...(row["provenance"] !== undefined ? { provenance: row["provenance"] as JsonValue } : {}) };
     });
   }
