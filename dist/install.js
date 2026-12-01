@@ -1,12 +1,11 @@
 import { packReadLimits } from "./pack-read-limits.js";
-import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, mkdtempSync, opendirSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { inflateRawSync } from "node:zlib";
 import { refuse } from "./errors.js";
 import { isPackModelFile, LOCK_FILE_NAME, lockJson, lockStatus, parseLock, pinLock, planInstall, verifyPack } from "./lock.js";
 import { JSON_FILE_BYTES, MODEL_FILE_BYTES, parseInputJson } from "./read-limits.js";
-import { readBoundedFile } from "./read-file.js";
+import { installedFileHash, readBoundedFile } from "./read-file.js";
 import { readZip } from "./unzip.js";
 const codeOf = (error) => error.code;
 /** `lstat`, or `undefined` when nothing is there. */
@@ -69,7 +68,6 @@ function placeOf(root, path) {
         return place;
     }
 }
-const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 /** Writes a file whole or not at all: next to its place first, then moved onto it. */
 function writeWhole(place, bytes) {
     mkdirSync(dirname(place), { recursive: true });
@@ -179,7 +177,7 @@ export function installPack(packPath, project, options = {}) {
             return refuse("OUTSIDE_PROJECT", `${path} is a link. Files are only replaced where they are plain files of the project.`);
         if (!stat.isFile())
             return refuse("FILE_IN_THE_WAY", `${path} is a folder where the pack has a file.`);
-        return stat.size > MODEL_FILE_BYTES ? "exceeds file size limit" : sha256(readBoundedFile(place, MODEL_FILE_BYTES, "BAD_PACK", false));
+        return installedFileHash(place, "BAD_PACK");
     };
     const { write, remove, lock: next, ...plan } = planInstall(pack, lock, present, options);
     const after = lockJson(next);
@@ -221,7 +219,7 @@ function presentIn(root) {
         const stat = statOf(place);
         if (stat === undefined)
             return undefined;
-        return stat.isFile() && stat.size <= MODEL_FILE_BYTES ? sha256(readBoundedFile(place, MODEL_FILE_BYTES, "BAD_LOCK", false)) : "not a matching pack file";
+        return stat.isFile() ? installedFileHash(place, "BAD_LOCK") : "not a matching pack file";
     };
 }
 /** Compares a project with its lock file. Writes nothing. */
