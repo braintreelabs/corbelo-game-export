@@ -54,6 +54,9 @@ export function readGlb(glb, limits = {}) {
     return { json, bin };
 }
 export function readAccessor(document, index, limits = {}) {
+    return decodeAccessor(document, index, checkedLimit(limits.maxDecodedBytes ?? DECODED_MODEL_BYTES, DECODED_MODEL_BYTES));
+}
+function decodeAccessor(document, index, maxBytes) {
     const accessor = document.json.accessors?.[index];
     if (!Number.isSafeInteger(index) || !accessor)
         refuse("BAD_GLB", `Accessor ${index} does not exist.`);
@@ -68,7 +71,7 @@ export function readAccessor(document, index, limits = {}) {
     if (!Number.isSafeInteger(count) || count < 0)
         refuse("BAD_GLB", `Accessor ${index} has an invalid count.`);
     const elementBytes = component.bytes * size;
-    if (count * elementBytes > checkedLimit(limits.maxDecodedBytes ?? DECODED_MODEL_BYTES, DECODED_MODEL_BYTES))
+    if (count * elementBytes > maxBytes)
         refuse("BAD_GLB", "The mesh exceeds the decoded byte limit.");
     const offset = accessor.byteOffset ?? 0;
     if (!Number.isSafeInteger(offset) || offset < 0)
@@ -109,7 +112,7 @@ export function readPack(glb, limits = {}) {
     const document = glb instanceof Uint8Array ? readGlb(glb) : glb;
     let remaining = checkedLimit(limits.maxDecodedBytes ?? DECODED_MODEL_BYTES, DECODED_MODEL_BYTES);
     function read(index) {
-        const values = readAccessor(document, index, { maxDecodedBytes: remaining });
+        const values = decodeAccessor(document, index, remaining);
         remaining -= values.byteLength;
         return values;
     }

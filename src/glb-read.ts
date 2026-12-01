@@ -70,6 +70,10 @@ export function readGlb(glb: Uint8Array, limits: { maxBytes?: number } = {}): Gl
 export function readAccessor(document: GlbDocument, index: number, limits: { maxDecodedBytes?: number }): AccessorArray;
 export function readAccessor(document: GlbDocument, index: number): AccessorArray;
 export function readAccessor(document: GlbDocument, index: number, limits: { maxDecodedBytes?: number } = {}): AccessorArray {
+  return decodeAccessor(document, index, checkedLimit(limits.maxDecodedBytes ?? DECODED_MODEL_BYTES, DECODED_MODEL_BYTES));
+}
+
+function decodeAccessor(document: GlbDocument, index: number, maxBytes: number): AccessorArray {
   const accessor = document.json.accessors?.[index];
   if (!Number.isSafeInteger(index) || !accessor) refuse("BAD_GLB", `Accessor ${index} does not exist.`);
   if (accessor.sparse !== undefined) refuse("BAD_GLB", `Accessor ${index} is sparse, which this reader does not support.`);
@@ -81,7 +85,7 @@ export function readAccessor(document: GlbDocument, index: number, limits: { max
   const count = accessor.count;
   if (!Number.isSafeInteger(count) || count < 0) refuse("BAD_GLB", `Accessor ${index} has an invalid count.`);
   const elementBytes = component.bytes * size;
-  if (count * elementBytes > checkedLimit(limits.maxDecodedBytes ?? DECODED_MODEL_BYTES, DECODED_MODEL_BYTES)) refuse("BAD_GLB", "The mesh exceeds the decoded byte limit.");
+  if (count * elementBytes > maxBytes) refuse("BAD_GLB", "The mesh exceeds the decoded byte limit.");
   const offset = accessor.byteOffset ?? 0;
   if (!Number.isSafeInteger(offset) || offset < 0) refuse("BAD_GLB", `Accessor ${index} has an invalid offset.`);
   if (accessor.bufferView === undefined) {
@@ -174,7 +178,7 @@ export function readPack(glb: Uint8Array | GlbDocument, limits: { maxDecodedByte
   const document = glb instanceof Uint8Array ? readGlb(glb) : glb;
   let remaining = checkedLimit(limits.maxDecodedBytes ?? DECODED_MODEL_BYTES, DECODED_MODEL_BYTES);
   function read(index: number): AccessorArray {
-    const values = readAccessor(document, index, { maxDecodedBytes: remaining });
+    const values = decodeAccessor(document, index, remaining);
     remaining -= values.byteLength;
     return values;
   }
