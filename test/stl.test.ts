@@ -32,6 +32,12 @@ describe("STL reader", () => {
     expect(mesh.positions).toEqual(shape.positions);
   });
 
+  it.each(["Corner facet", "vertex handle"])("keeps the solid name %s out of the geometry", (name) => {
+    const mesh = readStl(asciiStl(shape.positions, name));
+    expect(mesh.name).toBe(name);
+    expect(mesh.positions).toEqual(shape.positions);
+  });
+
   it("reads ASCII with Windows line ends, capitals, tabs and exponents", () => {
     const text = "SOLID\r\nFACET NORMAL 0 0 1\r\n\tOUTER LOOP\r\n\t\tVERTEX 0 0 0\r\n\t\tVERTEX 1.5e1 0 0\r\n\t\tVERTEX 0 -2.5E-1 0\r\n\tENDLOOP\r\nENDFACET\r\nENDSOLID\r\n";
     const mesh = readStl(new TextEncoder().encode(text));

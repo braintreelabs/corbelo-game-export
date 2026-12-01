@@ -44,7 +44,9 @@ export function readStl(data: Uint8Array): StlMesh {
     );
   }
   const values: number[] = [];
-  const tokens = text.split(/\s+/);
+  // Solid names are free text, even when they contain a word like "vertex".
+  const geometry = text.replace(/^[ \t]*(?:end)?solid\b[^\r\n]*/gim, "");
+  const tokens = geometry.split(/\s+/);
   let facets = 0;
   for (let at = 0; at < tokens.length; at += 1) {
     const token = tokens[at]!.toLowerCase();
