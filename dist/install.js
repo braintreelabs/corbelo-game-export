@@ -182,6 +182,8 @@ export function installPack(packPath, project, options = {}) {
         return stat.size > MODEL_FILE_BYTES ? "exceeds file size limit" : sha256(readBoundedFile(place, MODEL_FILE_BYTES, "BAD_PACK", false));
     };
     const { write, remove, lock: next, ...plan } = planInstall(pack, lock, present, options);
+    const after = lockJson(next);
+    parseLock(after);
     const result = { project: root, lockFile, ...plan, ignored: pack.ignored };
     if (options.dryRun === true)
         return { ...result, dryRun: true };
@@ -202,7 +204,6 @@ export function installPack(packPath, project, options = {}) {
             }
         }
     }
-    const after = lockJson(next);
     if (after !== text)
         writeWhole(lockFile, after);
     return result;
@@ -245,7 +246,9 @@ export function pinProject(project, name) {
         }
     }
     const text = lockJson(next);
-    if (text !== lockJson(lock))
+    if (text !== lockJson(lock)) {
+        parseLock(text);
         writeWhole(place, text);
+    }
     return { project: root, lockFile: place, ...lockStatus(next, presentIn(root)) };
 }
