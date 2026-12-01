@@ -1,6 +1,32 @@
-# corbelo-game-export
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/lockup-dark.svg">
+    <img src="docs/readme/lockup-light.svg" alt="Corbelo Game Export" height="56">
+  </picture>
+</h1>
 
-Turns exact CAD bodies into one game-engine-ready GLB file, plus a set of facts computed from the geometry that was written.
+<p align="center">
+  <strong>Exact CAD bodies in. One game-engine-ready GLB out.</strong><br>
+  No runtime dependencies. Runs in Node 22 or later and in browsers. MIT.
+</p>
+
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#use">Use</a> ·
+  <a href="#game-assets">Game assets</a> ·
+  <a href="#kits">Kits</a> ·
+  <a href="#godot-add-on">Godot add-on</a> ·
+  <a href="#licence">Licence</a>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/flow-dark.svg">
+    <img src="docs/readme/flow-light.svg" alt="CAD bodies go in on the left. Corbelo Game Export, in the middle, writes one GLB file and a set of facts about it on the right." width="100%">
+  </picture>
+</p>
+
+`corbelo-game-export` turns exact CAD bodies into one game-engine-ready GLB file, plus a set of facts computed from the geometry that was written.
 
 It takes triangles as a CAD kernel tessellates them (often triangle soup, in millimetres, with Z up) and writes a glTF 2.0 binary that a game engine imports cleanly: metres, Y up, welded and indexed, with hard and soft edges in the right places, sensible pivots, one named node per body and one material per colour. A body may have one colour or a colour on each of its faces.
 
@@ -19,7 +45,7 @@ It also makes kits: pieces that share a grid and meet at sockets, with seven che
 | [`exportBlockout`](#blockouts) | A layout of kit pieces as one scene, each mesh stored once. |
 | [`planInstall`](#installing-into-a-game-project) | What installing a pack into a game project writes, takes away and records. |
 
-It is used by Corbelo and Corbelo Studio. It has no runtime dependencies and runs in Node 22 or later and in browsers. A bundler leaves out what you do not import: the plain export alone is about 32 kB minified (about 12 kB gzipped). See [Size in a browser bundle](#size-in-a-browser-bundle).
+It is used by Corbelo and its editor. It has no runtime dependencies and runs in Node 22 or later and in browsers. A bundler leaves out what you do not import: the plain export alone is about 32 kB minified (about 12 kB gzipped). See [Size in a browser bundle](#size-in-a-browser-bundle).
 
 ## Install
 
