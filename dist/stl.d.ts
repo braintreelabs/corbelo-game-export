@@ -15,4 +15,5 @@ export interface StlReadLimits {
  * computes its own. A file is binary when its length matches its triangle count exactly,
  * whatever its first bytes say, and ASCII when it starts with `solid`.
  */
-export declare function readStl(data: Uint8Array, limits?: StlReadLimits): StlMesh;
+export declare function readStl(data: Uint8Array, limits: StlReadLimits): StlMesh;
+export declare function readStl(data: Uint8Array): StlMesh;

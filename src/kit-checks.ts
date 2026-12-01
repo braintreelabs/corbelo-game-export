@@ -265,9 +265,9 @@ interface Geometry {
 
 function geometryOf(piece: KitPiece, budget: { remaining: number }): Geometry {
   const document = readGlb(piece.glb);
-  const pack = readPack(document, budget.remaining);
+  const pack = readPack(document, { maxDecodedBytes: budget.remaining });
   function read(index: number): ArrayLike<number> {
-    const values = readAccessor(document, index, budget.remaining);
+    const values = readAccessor(document, index, { maxDecodedBytes: budget.remaining });
     budget.remaining -= values.byteLength;
     return values;
   }

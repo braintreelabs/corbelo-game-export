@@ -83,10 +83,6 @@ function writeWhole(place, bytes) {
         rmSync(stage, { recursive: true, force: true });
     }
 }
-/**
- * Reads the files of a pack from a ZIP archive or from a folder. From a folder, only the
- * manifest and the files it lists are read.
- */
 export function readPackFiles(path, requested) {
     const limits = packReadLimits(requested);
     const from = resolve(path);

@@ -26,9 +26,11 @@ const MAX_MESH_PARTS = 65_536;
 const TYPE_SIZES: Record<string, number> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
 
 /** Splits a GLB file into its JSON document and binary chunk. */
-export function readGlb(glb: Uint8Array, maxBytes = MODEL_FILE_BYTES): GlbDocument {
+export function readGlb(glb: Uint8Array, limits: { maxBytes?: number }): GlbDocument;
+export function readGlb(glb: Uint8Array): GlbDocument;
+export function readGlb(glb: Uint8Array, limits: { maxBytes?: number } = {}): GlbDocument {
   if (!(glb instanceof Uint8Array)) refuse("BAD_GLB", "A GLB must be given as a Uint8Array.");
-  if (glb.length > checkedLimit(maxBytes, MODEL_FILE_BYTES)) refuse("BAD_GLB", "The GLB exceeds the file byte limit.");
+  if (glb.length > checkedLimit(limits.maxBytes ?? MODEL_FILE_BYTES, MODEL_FILE_BYTES)) refuse("BAD_GLB", "The GLB exceeds the file byte limit.");
   const view = new DataView(glb.buffer, glb.byteOffset, glb.byteLength);
   if (glb.length < 20 || view.getUint32(0, true) !== GLB_MAGIC) refuse("BAD_GLB", "This is not a GLB file: the first four bytes are not \"glTF\".");
   if (view.getUint32(4, true) !== 2) refuse("BAD_GLB", `Only GLB version 2 is supported. This file is version ${view.getUint32(4, true)}.`);
@@ -65,7 +67,9 @@ export function readGlb(glb: Uint8Array, maxBytes = MODEL_FILE_BYTES): GlbDocume
  * Reads one accessor into a typed array of its component type, all components in a row.
  * Handles byte offsets and interleaved views. Sparse accessors and external buffers are refused.
  */
-export function readAccessor(document: GlbDocument, index: number, maxBytes = DECODED_MODEL_BYTES): AccessorArray {
+export function readAccessor(document: GlbDocument, index: number, limits: { maxDecodedBytes?: number }): AccessorArray;
+export function readAccessor(document: GlbDocument, index: number): AccessorArray;
+export function readAccessor(document: GlbDocument, index: number, limits: { maxDecodedBytes?: number } = {}): AccessorArray {
   const accessor = document.json.accessors?.[index];
   if (!Number.isSafeInteger(index) || !accessor) refuse("BAD_GLB", `Accessor ${index} does not exist.`);
   if (accessor.sparse !== undefined) refuse("BAD_GLB", `Accessor ${index} is sparse, which this reader does not support.`);
@@ -77,7 +81,7 @@ export function readAccessor(document: GlbDocument, index: number, maxBytes = DE
   const count = accessor.count;
   if (!Number.isSafeInteger(count) || count < 0) refuse("BAD_GLB", `Accessor ${index} has an invalid count.`);
   const elementBytes = component.bytes * size;
-  if (count * elementBytes > checkedLimit(maxBytes, DECODED_MODEL_BYTES)) refuse("BAD_GLB", "The mesh exceeds the decoded byte limit.");
+  if (count * elementBytes > checkedLimit(limits.maxDecodedBytes ?? DECODED_MODEL_BYTES, DECODED_MODEL_BYTES)) refuse("BAD_GLB", "The mesh exceeds the decoded byte limit.");
   const offset = accessor.byteOffset ?? 0;
   if (!Number.isSafeInteger(offset) || offset < 0) refuse("BAD_GLB", `Accessor ${index} has an invalid offset.`);
   if (accessor.bufferView === undefined) {
@@ -164,11 +168,13 @@ export interface PackContents {
  *
  * A file without facts gives one entry per mesh node at the top of the scene.
  */
-export function readPack(glb: Uint8Array | GlbDocument, maxDecodedBytes = DECODED_MODEL_BYTES): PackContents {
+export function readPack(glb: Uint8Array | GlbDocument, limits: { maxDecodedBytes?: number }): PackContents;
+export function readPack(glb: Uint8Array | GlbDocument): PackContents;
+export function readPack(glb: Uint8Array | GlbDocument, limits: { maxDecodedBytes?: number } = {}): PackContents {
   const document = glb instanceof Uint8Array ? readGlb(glb) : glb;
-  let remaining = checkedLimit(maxDecodedBytes, DECODED_MODEL_BYTES);
+  let remaining = checkedLimit(limits.maxDecodedBytes ?? DECODED_MODEL_BYTES, DECODED_MODEL_BYTES);
   function read(index: number): AccessorArray {
-    const values = readAccessor(document, index, remaining);
+    const values = readAccessor(document, index, { maxDecodedBytes: remaining });
     remaining -= values.byteLength;
     return values;
   }

@@ -25,9 +25,9 @@ function differing(worst) {
 }
 function geometryOf(piece, budget) {
     const document = readGlb(piece.glb);
-    const pack = readPack(document, budget.remaining);
+    const pack = readPack(document, { maxDecodedBytes: budget.remaining });
     function read(index) {
-        const values = readAccessor(document, index, budget.remaining);
+        const values = readAccessor(document, index, { maxDecodedBytes: budget.remaining });
         budget.remaining -= values.byteLength;
         return values;
     }

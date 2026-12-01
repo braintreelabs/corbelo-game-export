@@ -149,6 +149,7 @@ describe("readZip", () => {
       const maxTotalBytes = pack.files.reduce((n, file) => n + file.bytes.length, 0);
       const bounds = { maxEntries: pack.files.length, maxFileBytes, maxTotalBytes };
       expect(readPackFiles(folder, bounds)).toHaveLength(pack.files.length);
+      expect([folder].map(readPackFiles).map(verifyPack)[0]!.name).toBe(pack.manifest.name);
       for (const key of Object.keys(bounds) as (keyof typeof bounds)[]) {
         expect(refusal(() => readPackFiles(folder, { ...bounds, [key]: bounds[key] - 1 })).code, key).toBe("BAD_PACK");
       }

@@ -24,6 +24,8 @@ export interface StlReadLimits {
  * computes its own. A file is binary when its length matches its triangle count exactly,
  * whatever its first bytes say, and ASCII when it starts with `solid`.
  */
+export function readStl(data: Uint8Array, limits: StlReadLimits): StlMesh;
+export function readStl(data: Uint8Array): StlMesh;
 export function readStl(data: Uint8Array, limits: StlReadLimits = {}): StlMesh {
   if (!(data instanceof Uint8Array)) refuse("BAD_STL", "An STL file must be given as a Uint8Array.");
   if (data.length > checkedLimit(limits.maxBytes ?? MODEL_FILE_BYTES, MODEL_FILE_BYTES)) refuse("BAD_STL", "The STL exceeds the file byte limit.");

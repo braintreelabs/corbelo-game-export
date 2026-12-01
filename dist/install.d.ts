@@ -20,7 +20,8 @@ export interface ProjectStatus extends LockStatus {
  * Reads the files of a pack from a ZIP archive or from a folder. From a folder, only the
  * manifest and the files it lists are read.
  */
-export declare function readPackFiles(path: string, requested?: Partial<PackReadLimits>): ZipEntry[];
+export declare function readPackFiles(path: string, requested: Partial<PackReadLimits>): ZipEntry[];
+export declare function readPackFiles(path: string): ZipEntry[];
 /** Reads a pack from a ZIP archive or a folder and checks it against its own manifest. */
 export declare function readPackFrom(path: string): VerifiedPack;
 /**

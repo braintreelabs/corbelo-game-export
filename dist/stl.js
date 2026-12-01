@@ -3,11 +3,6 @@ import { refuse } from "./errors.js";
 const BINARY_HEADER_BYTES = 84;
 const BINARY_TRIANGLE_BYTES = 50;
 const MAX_STL_TRIANGLES = Math.floor((MODEL_FILE_BYTES - BINARY_HEADER_BYTES) / BINARY_TRIANGLE_BYTES);
-/**
- * Reads a binary or ASCII STL file. The normals stored in the file are ignored; the exporter
- * computes its own. A file is binary when its length matches its triangle count exactly,
- * whatever its first bytes say, and ASCII when it starts with `solid`.
- */
 export function readStl(data, limits = {}) {
     if (!(data instanceof Uint8Array))
         refuse("BAD_STL", "An STL file must be given as a Uint8Array.");

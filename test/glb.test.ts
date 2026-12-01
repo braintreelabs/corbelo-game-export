@@ -113,6 +113,15 @@ describe("GLB reader", () => {
     }
   });
 
+  it("reads files and accessor indices passed to Array.map", () => {
+    const { glb } = exportGameGlb({ bodies: [{ name: "block", positions: block.positions }], source: MM_Z_UP });
+    const documents = [glb, glb].map(readGlb);
+    const packs = documents.map(readPack);
+    expect(packs.map((pack) => pack.bodies[0]!.name)).toEqual(["block", "block"]);
+    const arrays = [0, 1].map(readAccessor.bind(null, documents[0]!));
+    expect(arrays.map((array) => array.constructor.name)).toEqual(["Uint16Array", "Float32Array"]);
+  });
+
   it("reads each accessor in its own component type", () => {
     const { glb } = exportGameGlb({ bodies: [{ name: "block", positions: block.positions }], source: MM_Z_UP });
     const document = readGlb(glb);
@@ -173,14 +182,14 @@ describe("GLB reader", () => {
       meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
       accessors: [{ count: 3, type: "VEC3", componentType: 5126 }],
     }, new Uint8Array(0));
-    expect(readGlb(glb, glb.length).json.asset.version).toBe("2.0");
-    expect(refusal(() => readGlb(glb, glb.length - 1))).toContain("byte limit");
+    expect(readGlb(glb, { maxBytes: glb.length }).json.asset.version).toBe("2.0");
+    expect(refusal(() => readGlb(glb, { maxBytes: glb.length - 1 }))).toContain("byte limit");
     const document = readGlb(glb);
-    expect(readAccessor(document, 0, 36)).toHaveLength(9);
-    expect(refusal(() => readAccessor(document, 0, 35))).toContain("byte limit");
+    expect(readAccessor(document, 0, { maxDecodedBytes: 36 })).toHaveLength(9);
+    expect(refusal(() => readAccessor(document, 0, { maxDecodedBytes: 35 }))).toContain("byte limit");
     // Each mesh needs 36 bytes for the accessor, 36 for positions and 12 for indices.
-    expect(readPack(glb, 168).bodies).toHaveLength(2);
-    expect(refusal(() => readPack(glb, 167))).toContain("byte limit");
+    expect(readPack(glb, { maxDecodedBytes: 168 }).bodies).toHaveLength(2);
+    expect(refusal(() => readPack(glb, { maxDecodedBytes: 167 }))).toContain("byte limit");
   });
 
   it("checks accessor counts and strides before reading coordinates", () => {

@@ -116,6 +116,8 @@ export function isPackModelFile(name: unknown): name is string {
  * as `PACK_MISMATCH`: a file the manifest lists that is missing, has another size, or has
  * another SHA-256. Files the manifest does not list are named in `ignored` and left out.
  */
+export function verifyPack(files: readonly ZipEntry[], requested: Partial<PackReadLimits>): VerifiedPack;
+export function verifyPack(files: readonly ZipEntry[]): VerifiedPack;
 export function verifyPack(files: readonly ZipEntry[], requested?: Partial<PackReadLimits>): VerifiedPack {
   if (!Array.isArray(files)) refuse("BAD_PACK", "verifyPack needs the pack's files as a list of { name, bytes }.");
   const limits = packReadLimits(requested);

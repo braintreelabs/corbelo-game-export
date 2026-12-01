@@ -24,14 +24,6 @@ function isSafePath(path) {
 export function isPackModelFile(name) {
     return typeof name === "string" && /^[A-Za-z0-9_.-]+\.glb$/.test(name);
 }
-/**
- * Checks a pack against its own manifest. `files` are the files of the pack, from a folder or
- * from an archive read with `readZip`; they may all sit in one folder of their own.
- *
- * Refused as `BAD_PACK`: no manifest or more than one, and a manifest that is not one. Refused
- * as `PACK_MISMATCH`: a file the manifest lists that is missing, has another size, or has
- * another SHA-256. Files the manifest does not list are named in `ignored` and left out.
- */
 export function verifyPack(files, requested) {
     if (!Array.isArray(files))
         refuse("BAD_PACK", "verifyPack needs the pack's files as a list of { name, bytes }.");

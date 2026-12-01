@@ -11,11 +11,10 @@ const COMPONENTS = {
 };
 const MAX_MESH_PARTS = 65_536;
 const TYPE_SIZES = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
-/** Splits a GLB file into its JSON document and binary chunk. */
-export function readGlb(glb, maxBytes = MODEL_FILE_BYTES) {
+export function readGlb(glb, limits = {}) {
     if (!(glb instanceof Uint8Array))
         refuse("BAD_GLB", "A GLB must be given as a Uint8Array.");
-    if (glb.length > checkedLimit(maxBytes, MODEL_FILE_BYTES))
+    if (glb.length > checkedLimit(limits.maxBytes ?? MODEL_FILE_BYTES, MODEL_FILE_BYTES))
         refuse("BAD_GLB", "The GLB exceeds the file byte limit.");
     const view = new DataView(glb.buffer, glb.byteOffset, glb.byteLength);
     if (glb.length < 20 || view.getUint32(0, true) !== GLB_MAGIC)
@@ -54,11 +53,7 @@ export function readGlb(glb, maxBytes = MODEL_FILE_BYTES) {
     }
     return { json, bin };
 }
-/**
- * Reads one accessor into a typed array of its component type, all components in a row.
- * Handles byte offsets and interleaved views. Sparse accessors and external buffers are refused.
- */
-export function readAccessor(document, index, maxBytes = DECODED_MODEL_BYTES) {
+export function readAccessor(document, index, limits = {}) {
     const accessor = document.json.accessors?.[index];
     if (!Number.isSafeInteger(index) || !accessor)
         refuse("BAD_GLB", `Accessor ${index} does not exist.`);
@@ -73,7 +68,7 @@ export function readAccessor(document, index, maxBytes = DECODED_MODEL_BYTES) {
     if (!Number.isSafeInteger(count) || count < 0)
         refuse("BAD_GLB", `Accessor ${index} has an invalid count.`);
     const elementBytes = component.bytes * size;
-    if (count * elementBytes > checkedLimit(maxBytes, DECODED_MODEL_BYTES))
+    if (count * elementBytes > checkedLimit(limits.maxDecodedBytes ?? DECODED_MODEL_BYTES, DECODED_MODEL_BYTES))
         refuse("BAD_GLB", "The mesh exceeds the decoded byte limit.");
     const offset = accessor.byteOffset ?? 0;
     if (!Number.isSafeInteger(offset) || offset < 0)
@@ -110,19 +105,11 @@ export function readAccessor(document, index, maxBytes = DECODED_MODEL_BYTES) {
     }
     return out;
 }
-/**
- * Reads a GLB written by this package back into plain arrays: one entry per body, with every
- * primitive of its mesh at full detail, plus the facts, profile and provenance from the scene
- * extras. Collision shapes, lower detail levels and attach points are not bodies: the facts say
- * which nodes and meshes they are.
- *
- * A file without facts gives one entry per mesh node at the top of the scene.
- */
-export function readPack(glb, maxDecodedBytes = DECODED_MODEL_BYTES) {
+export function readPack(glb, limits = {}) {
     const document = glb instanceof Uint8Array ? readGlb(glb) : glb;
-    let remaining = checkedLimit(maxDecodedBytes, DECODED_MODEL_BYTES);
+    let remaining = checkedLimit(limits.maxDecodedBytes ?? DECODED_MODEL_BYTES, DECODED_MODEL_BYTES);
     function read(index) {
-        const values = readAccessor(document, index, remaining);
+        const values = readAccessor(document, index, { maxDecodedBytes: remaining });
         remaining -= values.byteLength;
         return values;
     }

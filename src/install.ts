@@ -100,6 +100,8 @@ function writeWhole(place: string, bytes: Uint8Array | string): void {
  * Reads the files of a pack from a ZIP archive or from a folder. From a folder, only the
  * manifest and the files it lists are read.
  */
+export function readPackFiles(path: string, requested: Partial<PackReadLimits>): ZipEntry[];
+export function readPackFiles(path: string): ZipEntry[];
 export function readPackFiles(path: string, requested?: Partial<PackReadLimits>): ZipEntry[] {
   const limits = packReadLimits(requested);
   const from = resolve(path);
