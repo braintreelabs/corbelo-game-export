@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/kylebegeman/corbelo-game-export/main/schema/pack-manifest.schema.json",
+  "$id": "https://raw.githubusercontent.com/braintreelabs/corbelo-game-export/main/schema/pack-manifest.schema.json",
   "title": "corbelo-game-export pack manifest",
   "description": "The <name>.pack.json file of a pack from exportGamePack or exportKitPack: every GLB of one asset, of a family or of a kit, with its size, its SHA-256, the facts measured from it and the results of the game checks. A kit's manifest also holds its grid, its pieces with their sockets, its layouts, the results of the kit checks and what a grid of tiles needs.",
   "type": "object",

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/kylebegeman/corbelo-game-export/main/schema/kit-check-report.schema.json",
+  "$id": "https://raw.githubusercontent.com/braintreelabs/corbelo-game-export/main/schema/kit-check-report.schema.json",
   "title": "corbelo-game-export kit check report",
   "description": "What checkKit returns and a kit pack's manifest holds as kit.checks: one result for every kit check, always all seven and always in the same order. Each result says pass, warn, fail or not-measured with a reason, and carries the numbers it was judged by.",
   "type": "object",

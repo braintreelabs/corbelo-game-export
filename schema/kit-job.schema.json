@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/kylebegeman/corbelo-game-export/main/schema/kit-job.schema.json",
+  "$id": "https://raw.githubusercontent.com/braintreelabs/corbelo-game-export/main/schema/kit-job.schema.json",
   "title": "corbelo-game-export kit job",
   "description": "A kit written as data: the JSON job the pack command reads for a kit, and what runPackJob takes. It is what exportKitPack takes, with files in place of numbers and the name of a kernel in place of the kernel. Paths are relative to the job's folder.",
   "type": "object",

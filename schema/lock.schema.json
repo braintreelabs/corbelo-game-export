@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/kylebegeman/corbelo-game-export/main/schema/lock.schema.json",
+  "$id": "https://raw.githubusercontent.com/braintreelabs/corbelo-game-export/main/schema/lock.schema.json",
   "title": "corbelo-game-export lock file",
   "description": "The corbelo-game-export.lock.json file install writes at the root of a game project: for every installed pack, where its files are, the checksum of each file, the provenance the pack carries, the revision installed and the revision pinned as in the build. Packs are in the order of their names and files in the order of their paths, and every file is one line, so that a new revision changes few lines.",
   "type": "object",

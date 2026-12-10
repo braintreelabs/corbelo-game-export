@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/kylebegeman/corbelo-game-export/main/schema/blockout.schema.json",
+  "$id": "https://raw.githubusercontent.com/braintreelabs/corbelo-game-export/main/schema/blockout.schema.json",
   "title": "corbelo-game-export blockout",
   "description": "What scenes[0].extras.corbeloGameExport holds in a scene exportBlockout wrote: a layout of kit pieces as one scene, in which a piece placed many times is one mesh shown by many nodes. The facts on their own are #/$defs/BlockoutFacts.",
   "type": "object",

@@ -52,13 +52,13 @@ It is used by Corbelo and its editor. It has no runtime dependencies and runs in
 The built `dist/` folder is committed, so the package installs straight from a git tag with no build step:
 
 ```sh
-npm install github:kylebegeman/corbelo-game-export#v0.1.8
+npm install github:braintreelabs/corbelo-game-export#v0.1.8
 ```
 
 Where the build machine has no `git` program, install the tag's tarball instead. The lock file then holds a plain HTTPS address and a checksum:
 
 ```sh
-npm install https://github.com/kylebegeman/corbelo-game-export/archive/refs/tags/v0.1.8.tar.gz
+npm install https://github.com/braintreelabs/corbelo-game-export/archive/refs/tags/v0.1.8.tar.gz
 ```
 
 ## Use

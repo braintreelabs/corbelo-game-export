@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/kylebegeman/corbelo-game-export/main/schema/pack.schema.json",
+  "$id": "https://raw.githubusercontent.com/braintreelabs/corbelo-game-export/main/schema/pack.schema.json",
   "title": "corbelo-game-export pack",
   "description": "What scenes[0].extras.corbeloGameExport holds in a GLB this package wrote: the engine profile used, the facts measured from the written geometry, and whatever provenance the caller passed in. The facts on their own are #/$defs/PackFacts.",
   "type": "object",

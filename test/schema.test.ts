@@ -797,7 +797,7 @@ describe("the schema files", () => {
     expect(readdirSync(join(root, "schema")).sort()).toEqual(Object.keys(published).sort());
     for (const [name, file] of Object.entries(published)) {
       expect(manifest.exports[`./schema/${name}`]).toBe(`./schema/${name}`);
-      expect(file["$id"]).toBe(`https://raw.githubusercontent.com/kylebegeman/corbelo-game-export/main/schema/${name}`);
+      expect(file["$id"]).toBe(`https://raw.githubusercontent.com/braintreelabs/corbelo-game-export/main/schema/${name}`);
       expect(file["$schema"]).toBe("https://json-schema.org/draft/2020-12/schema");
     }
     expect(manifest.files).toContain("schema");

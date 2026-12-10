@@ -1,6 +1,6 @@
 # Corbelo Game Export, the Godot add-on
 
-Imports packs written by [corbelo-game-export](https://github.com/kylebegeman/corbelo-game-export)
+Imports packs written by [corbelo-game-export](https://github.com/braintreelabs/corbelo-game-export)
 into a Godot 4 project. It does nothing besides import.
 
 1. Copy this folder to `addons/corbelo_game_export` in the project.
