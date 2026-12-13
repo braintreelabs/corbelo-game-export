@@ -52,13 +52,13 @@ It is used by Corbelo and its editor. It has no runtime dependencies and runs in
 The built `dist/` folder is committed, so the package installs straight from a git tag with no build step:
 
 ```sh
-npm install github:braintreelabs/corbelo-game-export#v0.1.8
+npm install github:braintreelabs/corbelo-game-export#v0.1.9
 ```
 
 Where the build machine has no `git` program, install the tag's tarball instead. The lock file then holds a plain HTTPS address and a checksum:
 
 ```sh
-npm install https://github.com/braintreelabs/corbelo-game-export/archive/refs/tags/v0.1.8.tar.gz
+npm install https://github.com/braintreelabs/corbelo-game-export/archive/refs/tags/v0.1.9.tar.gz
 ```
 
 ## Use
@@ -266,7 +266,7 @@ Facts are measured from the geometry that was written, not from the input. A sho
 ```json
 {
   "schema": 1,
-  "generator": "corbelo-game-export 0.1.8",
+  "generator": "corbelo-game-export 0.1.9",
   "profile": "unreal5",
   "engine": { "unit": "cm", "unitMeters": 0.01, "up": "Z" },
   "source": { "unit": 0.001, "up": "Z", "handedness": "right" },
@@ -625,7 +625,7 @@ const report = checkGameAsset(glb, { assetClass: "kit-piece", expect: { opening:
 ```json
 {
   "schema": 1,
-  "generator": "corbelo-game-export 0.1.8",
+  "generator": "corbelo-game-export 0.1.9",
   "profile": "godot4",
   "assetClass": "small-prop",
   "budget": { "maxTriangles": 2000, "maxVertices": 4000, "maxMaterialSlots": 2 },
@@ -883,7 +883,7 @@ What stays the same from one revision to the next:
   "schema": 1,
   "kind": "family",
   "name": "SM_Crate",
-  "generator": "corbelo-game-export 0.1.8",
+  "generator": "corbelo-game-export 0.1.9",
   "revision": "r12",
   "profile": "unreal5",
   "engine": { "unit": "cm", "unitMeters": 0.01, "up": "Z" },
@@ -1044,7 +1044,7 @@ Six test layouts are built from the sockets alone, so a kit is tested as it will
 ```json
 {
   "schema": 1,
-  "generator": "corbelo-game-export 0.1.8",
+  "generator": "corbelo-game-export 0.1.9",
   "kit": "corridor",
   "profile": "godot4",
   "grid": { "moduleMeters": 3, "storeyMeters": 3, "trimMeters": 0.1 },
@@ -1168,7 +1168,7 @@ The facts are in the scene extras under `corbeloGameExport.blockout`, in the man
 ```json
 {
   "schema": 1,
-  "generator": "corbelo-game-export 0.1.8",
+  "generator": "corbelo-game-export 0.1.9",
   "kind": "blockout",
   "kit": "corridor",
   "layout": "room",
@@ -1291,7 +1291,7 @@ The lock file holds two revisions for each pack: the one whose files are in the 
       "kind": "kit",
       "into": "assets/corridor",
       "manifest": "corridor.pack.json",
-      "generator": "corbelo-game-export 0.1.8",
+      "generator": "corbelo-game-export 0.1.9",
       "profile": "godot4",
       "revision": "r7",
       "digest": "bc4267ac5434a0c8c3e147d72584bffff5f4b9f32c9eebd7fb332fa09f59e9e7",

@@ -1,6 +1,6 @@
 {
   "name": "corbelo-game-export",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "Turns exact CAD bodies into a game-engine-ready GLB plus computed facts.",
   "license": "MIT",
   "type": "module",
