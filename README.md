@@ -1370,6 +1370,10 @@ const stl = readStl(bytes);                 // { positions, triangles, format, n
 
 `readStl` reads binary and ASCII STL. It returns triangle soup, ready to use as a body's `positions`.
 
+Version 0.1.9 checks GLB chunk boundaries, triangle indices and the sizes of the arrays before reading geometry. `readAccessor` skips matrix column padding and returns raw components. `readPack` converts normalized unsigned byte and unsigned short texture coordinates to values from 0 to 1.
+
+`readGlb` and `readStl` accept files up to 256 MiB. The GLB JSON chunk can use up to 16 MiB and 64 levels of nesting. Pass `{ maxBytes }` as the second argument to lower the file limit. For STL you can also set `maxTriangles`. Use `readPack(bytes, { maxDecodedBytes })` or `readAccessor(document, index, { maxDecodedBytes })` to lower the 512 MiB decoded geometry limit. A pack shares that allowance across its bodies.
+
 ## Command line
 
 ```sh
@@ -1723,17 +1727,17 @@ The package is marked `"sideEffects": false` and does no work when it is importe
 | Import | Minified | Gzipped |
 | --- | --- | --- |
 | `exportGameGlb` | 31,394 bytes | 12,506 |
-| `readPack` | 4,634 | 2,044 |
+| `readPack` | 6,409 | 3,064 |
 | `exportGameAsset` | 55,795 | 22,080 |
-| `checkGameAsset` | 29,617 | 11,889 |
-| `exportGamePack` | 91,707 | 35,767 |
-| `readZip` | 3,362 | 1,507 |
-| `verifyPack` | 5,087 | 2,368 |
-| `planInstall` | 3,379 | 1,525 |
-| `checkKit` | 109,986 | 42,207 |
-| `exportBlockout` | 81,554 | 31,265 |
-| `exportKitPack` | 139,221 | 53,007 |
-| everything | 163,272 | 61,051 |
+| `checkGameAsset` | 31,419 | 12,857 |
+| `exportGamePack` | 93,531 | 36,683 |
+| `readZip` | 4,110 | 1,836 |
+| `verifyPack` | 6,581 | 2,957 |
+| `planInstall` | 3,379 | 1,526 |
+| `checkKit` | 112,182 | 43,304 |
+| `exportBlockout` | 83,378 | 32,218 |
+| `exportKitPack` | 141,417 | 54,057 |
+| everything | 167,466 | 62,851 |
 
 The [message catalog](#message-keys) is an entry of its own, `corbelo-game-export/messages`, and none of the imports above carries it:
 
@@ -1748,7 +1752,7 @@ Version 0.1.6 was 52,169 bytes (20,267 gzipped) for `exportGameAsset`, 27,619 (1
 
 Version 0.1.7 was 31,557 bytes (12,429 gzipped) for `exportGameGlb`, 54,156 (21,134) for `exportGameAsset`, 29,565 (11,124) for `checkGameAsset`, 107,653 (40,100) for `checkKit` and 160,268 (57,944) for everything. Version 0.1.8 added about 1.6 kB to a game asset: a pivot and collision for each body, a decomposition of part of a body, a hull builder that keeps its faces in a heap, and `refines` on a detail level. The plain export came out a little smaller. The checks say each result by a key and named values as well as in English, which is about 50 bytes more in `checkGameAsset` minified (the engine profiles left that bundle, which paid for most of it) and about 770 gzipped, and about 2 kB in `checkKit`. The catalog itself is in none of them.
 
-The test suite bundles each of these and fails when a module that should have been left out is in a bundle, when the plain export passes 32,000 bytes, or when the whole entry passes 165,000 or pulls in a Node built-in. Each new import has a limit of its own there too, and the suite fails when the message catalog is in any bundle of the main entry, or when the functions that fill a template bring the English catalog with them. `corbelo-game-export/node`, the command line, and the Godot add-on are not part of this: the first is for Node only and the second is GDScript that no bundle reads.
+The test suite bundles each of these and fails when a module that should have been left out is in a bundle, when the plain export reaches 32,000 bytes, or when the whole entry reaches 167,500 or pulls in a Node built-in. Each new import has a limit of its own there too, and the suite fails when the message catalog is in any bundle of the main entry, or when the functions that fill a template bring the English catalog with them. `corbelo-game-export/node`, the command line, and the Godot add-on are not part of this: the first is for Node only and the second is GDScript that no bundle reads.
 
 ## Limits
 
