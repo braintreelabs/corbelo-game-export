@@ -159,42 +159,20 @@ function nearer(name, collision, settings) {
         return given ? "" : say("pieces", " The pieces the part was built from would bring it nearer.");
     return say("kernel", given ? " A solid kernel to cut it into convex pieces would bring it nearer." : " The pieces the part was built from, or a solid kernel to cut it into convex pieces, would bring it nearer.", { given });
 }
-function hash3(a, b, c) {
-    let h = Math.imul(a, 0x9e3779b1);
-    h = Math.imul(h ^ b, 0x85ebca6b);
-    h = Math.imul(h ^ c, 0xc2b2ae35);
-    h ^= h >>> 16;
-    h = Math.imul(h, 0x85ebca6b);
-    return h ^ (h >>> 13);
-}
-/** Vertices at the same position share a place, including across split normals. */
+/** Vertices that share a place, counted as one: the number of each vertex's place. */
 function placesOf(positions) {
+    const numberOf = new Map();
     const place = new Uint32Array(positions.length / 3);
-    // Index the original float bits. A slot holds a representative vertex plus one.
-    // Normalize the two signs of zero and compare all coordinates on a hash hit.
-    const bits = new Int32Array(positions.buffer, positions.byteOffset, positions.length);
-    const size = 2 ** Math.ceil(Math.log2(Math.max(16, place.length * 2)));
-    const table = new Uint32Array(size);
-    let places = 0;
-    for (let i = 0; i < place.length; i += 1) {
-        const at = 3 * i;
-        const x = positions[at], y = positions[at + 1], z = positions[at + 2];
-        const hash = hash3(x === 0 ? 0 : bits[at], y === 0 ? 0 : bits[at + 1], z === 0 ? 0 : bits[at + 2]);
-        let slot = hash & (size - 1);
-        while (table[slot]) {
-            const start = (table[slot] - 1) * 3;
-            if (x === positions[start] && y === positions[start + 1] && z === positions[start + 2])
-                break;
-            slot = (slot + 1) & (size - 1);
+    for (let vertex = 0; vertex < place.length; vertex += 1) {
+        const key = `${positions[vertex * 3] + 0},${positions[vertex * 3 + 1] + 0},${positions[vertex * 3 + 2] + 0}`;
+        let number = numberOf.get(key);
+        if (number === undefined) {
+            number = numberOf.size;
+            numberOf.set(key, number);
         }
-        if (table[slot])
-            place[i] = place[table[slot] - 1];
-        else {
-            table[slot] = i + 1;
-            place[i] = places++;
-        }
+        place[vertex] = number;
     }
-    return { place, places };
+    return { place, places: numberOf.size };
 }
 /** Reads edges, slivers and normals off one body as it is in the file. */
 function topologyOf(body) {
@@ -504,11 +482,10 @@ export function walkable(bodies, floor, player) {
     const slopes = [];
     const flatDot = Math.cos(RAMP_MIN_DEGREES / DEGREES);
     const steepDot = Math.cos(RAMP_MAX_DEGREES / DEGREES);
-    // A match differs by less than 0.018 per normal component and 5 mm in plane
-    // offset. Each cell is more than twice as wide, so only the nearer neighbor
-    // per axis can also contain a match. The exact tests below resolve collisions.
+    // Nearby planes differ by less than 5 mm. Index each new plane in the
+    // three 1/64 m bins that could contain a match, in original triangle order.
+    // The exact normal and plane tests below still decide which slopes merge.
     const buckets = new Map();
-    const neighbor = (x) => Math.floor(x) + (x - Math.floor(x) < 0.5 ? -1 : 1);
     for (const { indices, positions } of bodies) {
         for (let t = 0; t < indices.length; t += 3) {
             const a = indices[t] * 3;
@@ -537,35 +514,20 @@ export function walkable(bodies, floor, player) {
             else if (ny >= steepDot) {
                 // Slopes on one plane count as one: normals within a degree and planes within 5 mm.
                 const d = nx * positions[a] + ny * positions[a + 1] + nz * positions[a + 2];
-                const x = nx * 25, z = nz * 25, h = d * 64;
-                const ix = Math.floor(x), iz = Math.floor(z), ih = Math.floor(h);
-                // Keep the original first matching plane even across neighboring cells.
-                let first = slopes.length;
-                for (let mask = 0; mask < 8; mask += 1) {
-                    const key = hash3(mask & 1 ? neighbor(x) : ix, mask & 2 ? neighbor(z) : iz, mask & 4 ? neighbor(h) : ih);
-                    const candidates = buckets.get(key);
-                    if (!candidates)
-                        continue;
-                    for (const index of candidates) {
-                        if (index >= first)
-                            break;
-                        const s = slopes[index];
-                        if (s.nx * nx + s.ny * ny + s.nz * nz > 0.99985 && Math.abs(s.d - d) < 0.005) {
-                            first = index;
-                            break;
-                        }
-                    }
-                }
-                if (first < slopes.length)
-                    slopes[first].area += twice / 2;
+                const bin = Math.floor(d * 64);
+                const same = buckets.get(bin)?.find((s) => s.nx * nx + s.ny * ny + s.nz * nz > 0.99985 && Math.abs(s.d - d) < 0.005);
+                if (same)
+                    same.area += twice / 2;
                 else {
-                    const key = hash3(ix, iz, ih);
-                    const bucket = buckets.get(key);
-                    if (bucket)
-                        bucket.push(first);
-                    else
-                        buckets.set(key, [first]);
-                    slopes.push({ nx, ny, nz, d, area: twice / 2 });
+                    const slope = { nx, ny, nz, d, area: twice / 2 };
+                    slopes.push(slope);
+                    for (const key of [bin - 1, bin, bin + 1]) {
+                        const group = buckets.get(key);
+                        if (group)
+                            group.push(slope);
+                        else
+                            buckets.set(key, [slope]);
+                    }
                 }
             }
         }

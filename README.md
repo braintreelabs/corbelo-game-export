@@ -1729,15 +1729,15 @@ The package is marked `"sideEffects": false` and does no work when it is importe
 | `exportGameGlb` | 31,394 bytes | 12,506 |
 | `readPack` | 6,409 | 3,064 |
 | `exportGameAsset` | 55,795 | 22,080 |
-| `checkGameAsset` | 32,062 | 13,217 |
-| `exportGamePack` | 94,173 | 37,034 |
+| `checkGameAsset` | 31,473 | 12,924 |
+| `exportGamePack` | 93,584 | 36,717 |
 | `readZip` | 4,127 | 1,862 |
 | `verifyPack` | 6,581 | 2,957 |
 | `planInstall` | 3,379 | 1,526 |
-| `checkKit` | 112,599 | 43,545 |
+| `checkKit` | 112,229 | 43,362 |
 | `exportBlockout` | 83,378 | 32,218 |
-| `exportKitPack` | 142,059 | 54,422 |
-| everything | 167,986 | 63,203 |
+| `exportKitPack` | 141,470 | 54,140 |
+| everything | 167,397 | 62,917 |
 
 The [message catalog](#message-keys) is an entry of its own, `corbelo-game-export/messages`, and none of the imports above carries it:
 
