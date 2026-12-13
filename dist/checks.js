@@ -159,20 +159,42 @@ function nearer(name, collision, settings) {
         return given ? "" : say("pieces", " The pieces the part was built from would bring it nearer.");
     return say("kernel", given ? " A solid kernel to cut it into convex pieces would bring it nearer." : " The pieces the part was built from, or a solid kernel to cut it into convex pieces, would bring it nearer.", { given });
 }
-/** Vertices that share a place, counted as one: the number of each vertex's place. */
+function hash3(a, b, c) {
+    let h = Math.imul(a, 0x9e3779b1);
+    h = Math.imul(h ^ b, 0x85ebca6b);
+    h = Math.imul(h ^ c, 0xc2b2ae35);
+    h ^= h >>> 16;
+    h = Math.imul(h, 0x85ebca6b);
+    return h ^ (h >>> 13);
+}
+/** Vertices at the same position share a place, including across split normals. */
 function placesOf(positions) {
-    const numberOf = new Map();
     const place = new Uint32Array(positions.length / 3);
-    for (let vertex = 0; vertex < place.length; vertex += 1) {
-        const key = `${positions[vertex * 3] + 0},${positions[vertex * 3 + 1] + 0},${positions[vertex * 3 + 2] + 0}`;
-        let number = numberOf.get(key);
-        if (number === undefined) {
-            number = numberOf.size;
-            numberOf.set(key, number);
+    // Index the original float bits. A slot holds a representative vertex plus one.
+    // Normalize the two signs of zero and compare all coordinates on a hash hit.
+    const bits = new Int32Array(positions.buffer, positions.byteOffset, positions.length);
+    const size = 2 ** Math.ceil(Math.log2(Math.max(16, place.length * 2)));
+    const table = new Uint32Array(size);
+    let places = 0;
+    for (let i = 0; i < place.length; i += 1) {
+        const at = 3 * i;
+        const x = positions[at], y = positions[at + 1], z = positions[at + 2];
+        const hash = hash3(x === 0 ? 0 : bits[at], y === 0 ? 0 : bits[at + 1], z === 0 ? 0 : bits[at + 2]);
+        let slot = hash & (size - 1);
+        while (table[slot]) {
+            const start = (table[slot] - 1) * 3;
+            if (x === positions[start] && y === positions[start + 1] && z === positions[start + 2])
+                break;
+            slot = (slot + 1) & (size - 1);
         }
-        place[vertex] = number;
+        if (table[slot])
+            place[i] = place[table[slot] - 1];
+        else {
+            table[slot] = i + 1;
+            place[i] = places++;
+        }
     }
-    return { place, places: numberOf.size };
+    return { place, places };
 }
 /** Reads edges, slivers and normals off one body as it is in the file. */
 function topologyOf(body) {
@@ -181,13 +203,16 @@ function topologyOf(body) {
     const hasNormals = normals.length === positions.length;
     // Per edge between two places: how often it is used each way, and the first use's two vertices.
     const edges = new Map();
+    const sameNormal = (a, b) => {
+        const i = a * 3, j = b * 3;
+        return normals[i] * normals[j] + normals[i + 1] * normals[j + 1] + normals[i + 2] * normals[j + 2] >= 1 - 1e-6;
+    };
     let sliverTriangles = 0;
     let backFacingNormals = 0;
     let leastDot = 1;
     let six = 0;
     for (let t = 0; t < indices.length; t += 3) {
-        const corner = [indices[t], indices[t + 1], indices[t + 2]];
-        const [a, b, c] = corner.map((vertex) => vertex * 3);
+        const a = indices[t] * 3, b = indices[t + 1] * 3, c = indices[t + 2] * 3;
         const abx = positions[b] - positions[a];
         const aby = positions[b + 1] - positions[a + 1];
         const abz = positions[b + 2] - positions[a + 2];
@@ -205,7 +230,8 @@ function topologyOf(body) {
             positions[a + 1] * (positions[b + 2] * positions[c] - positions[b] * positions[c + 2]) +
             positions[a + 2] * (positions[b] * positions[c + 1] - positions[b + 1] * positions[c]);
         if (hasNormals && twiceArea > 0) {
-            for (const at of [a, b, c]) {
+            for (let k = 0; k < 3; k += 1) {
+                const at = indices[t + k] * 3;
                 const dot = (normals[at] * nx + normals[at + 1] * ny + normals[at + 2] * nz) / twiceArea;
                 if (dot <= 0)
                     backFacingNormals += 1;
@@ -214,8 +240,8 @@ function topologyOf(body) {
             }
         }
         for (let k = 0; k < 3; k += 1) {
-            const from = corner[k];
-            const to = corner[(k + 1) % 3];
+            const from = indices[t + k];
+            const to = indices[t + (k + 1) % 3];
             const low = Math.min(place[from], place[to]);
             const high = Math.max(place[from], place[to]);
             if (low === high)
@@ -232,13 +258,8 @@ function topologyOf(body) {
             else
                 edge.backward += 1;
             // The second triangle on the edge: hard when a normal differs at either end.
-            if (hasNormals) {
-                const ends = [[edge.from, forward ? from : to], [edge.to, forward ? to : from]];
-                for (const [first, second] of ends) {
-                    const dot = normals[first * 3] * normals[second * 3] + normals[first * 3 + 1] * normals[second * 3 + 1] + normals[first * 3 + 2] * normals[second * 3 + 2];
-                    if (dot < 1 - 1e-6)
-                        edge.hard = true;
-                }
+            if (hasNormals && !edge.hard) {
+                edge.hard = !sameNormal(edge.from, forward ? from : to) || !sameNormal(edge.to, forward ? to : from);
             }
         }
     }
@@ -335,6 +356,8 @@ export function openingsAlong(bodies, axis, min, max, player) {
     // asset. Row 0 is the floor.
     const columns = Math.ceil(width / cell - 1e-9) + 2;
     const rows = Math.ceil(height / cell - 1e-9) + 2;
+    // Keep division at grid boundaries. Multiplying by a rounded reciprocal
+    // can move a jamb into the next cell and change the fit verdict.
     const solid = new Uint8Array(columns * rows);
     solid.fill(1, 0, columns);
     const mark = (gx, gy) => {
@@ -384,50 +407,37 @@ export function openingsAlong(bodies, axis, min, max, player) {
         }
     }
     // Free regions. One that reaches a side column or the top row is the open air.
-    const region = new Int32Array(columns * rows).fill(-1);
+    const totalCells = columns * rows;
+    const region = new Int32Array(totalCells).fill(-1);
+    const stack = new Int32Array(totalCells);
     const found = [];
-    const stack = [];
-    for (let seed = 0; seed < solid.length; seed += 1) {
+    let regionCount = 0;
+    const lastCol = columns - 1;
+    const lastRow = rows - 1;
+    for (let seed = 0; seed < totalCells; seed += 1) {
         if (solid[seed] === 1 || region[seed] !== -1)
             continue;
-        const current = { cells: [], outside: false };
-        region[seed] = found.length;
-        stack.push(seed);
-        while (stack.length > 0) {
-            const at = stack.pop();
-            current.cells.push(at);
-            const column = at % columns;
-            const row = (at - column) / columns;
-            if (column === 0 || column === columns - 1 || row === rows - 1)
-                current.outside = true;
-            for (const next of [column > 0 ? at - 1 : -1, column < columns - 1 ? at + 1 : -1, row > 0 ? at - columns : -1, row < rows - 1 ? at + columns : -1]) {
-                if (next >= 0 && solid[next] === 0 && region[next] === -1) {
-                    region[next] = found.length;
-                    stack.push(next);
-                }
+        const id = regionCount++;
+        let outside = false;
+        let low = rows;
+        let high = -1;
+        let left = columns;
+        let right = -1;
+        region[seed] = id;
+        let sp = 1;
+        stack[0] = seed;
+        const visit = (next) => {
+            if (solid[next] === 0 && region[next] === -1) {
+                region[next] = id;
+                stack[sp++] = next;
             }
-        }
-        found.push(current);
-    }
-    const distance = distanceSquared(solid, columns, rows);
-    const radius = player.capsuleRadiusM;
-    const tall = Math.max(player.capsuleHeightM, radius * 2);
-    // The capsule is a line up its middle with the radius around it. Edges drawn on the line
-    // between two cells take a cell from the free side, so one cell is given back.
-    const needed = Math.max(0, radius / cell - 1);
-    const reach = Math.max(1, Math.round((tall - radius * 2) / cell));
-    const openings = [];
-    let ignored = 0;
-    for (const [number, { cells, outside }] of found.entries()) {
-        if (outside)
-            continue;
-        let low = Infinity;
-        let high = -Infinity;
-        let left = Infinity;
-        let right = -Infinity;
-        for (const at of cells) {
+        };
+        while (sp > 0) {
+            const at = stack[--sp];
             const column = at % columns;
             const row = (at - column) / columns;
+            if (column === 0 || column === lastCol || row === lastRow)
+                outside = true;
             if (row < low)
                 low = row;
             if (row > high)
@@ -436,20 +446,42 @@ export function openingsAlong(bodies, axis, min, max, player) {
                 left = column;
             if (column > right)
                 right = column;
+            if (column > 0)
+                visit(at - 1);
+            if (column < lastCol)
+                visit(at + 1);
+            if (row > 0)
+                visit(at - columns);
+            if (row < lastRow)
+                visit(at + columns);
         }
+        if (!outside)
+            found.push({ id, low, high, left, right });
+    }
+    const radius = player.capsuleRadiusM;
+    const tall = Math.max(player.capsuleHeightM, radius * 2);
+    // The capsule is a line up its middle with the radius around it. Edges drawn on the line
+    // between two cells take a cell from the free side, so one cell is given back.
+    const needed = Math.max(0, radius / cell - 1);
+    const reach = Math.max(1, Math.round((tall - radius * 2) / cell));
+    const openings = [];
+    let ignored = 0;
+    let distance;
+    for (const { id, low, high, left, right } of found) {
         const widthMeters = (right - left + 1) * cell;
         const heightMeters = (high - low + 1) * cell;
         if (widthMeters < radius || heightMeters < tall / 2) {
             ignored += 1;
             continue;
         }
+        distance ??= distanceSquared(solid, columns, rows);
         // The lowest place the line up the capsule's middle fits, in any column of the region.
         let standing = Infinity;
         for (let column = left; column <= right; column += 1) {
             let run = 0;
             for (let row = low; row <= high; row += 1) {
                 const at = row * columns + column;
-                run = region[at] === number && Math.sqrt(distance[at]) >= needed ? run + 1 : 0;
+                run = region[at] === id && Math.sqrt(distance[at]) >= needed ? run + 1 : 0;
                 if (run >= reach) {
                     standing = Math.min(standing, row - run + 1);
                     break;
@@ -472,6 +504,11 @@ export function walkable(bodies, floor, player) {
     const slopes = [];
     const flatDot = Math.cos(RAMP_MIN_DEGREES / DEGREES);
     const steepDot = Math.cos(RAMP_MAX_DEGREES / DEGREES);
+    // A match differs by less than 0.018 per normal component and 5 mm in plane
+    // offset. Each cell is more than twice as wide, so only the nearer neighbor
+    // per axis can also contain a match. The exact tests below resolve collisions.
+    const buckets = new Map();
+    const neighbor = (x) => Math.floor(x) + (x - Math.floor(x) < 0.5 ? -1 : 1);
     for (const { indices, positions } of bodies) {
         for (let t = 0; t < indices.length; t += 3) {
             const a = indices[t] * 3;
@@ -500,11 +537,36 @@ export function walkable(bodies, floor, player) {
             else if (ny >= steepDot) {
                 // Slopes on one plane count as one: normals within a degree and planes within 5 mm.
                 const d = nx * positions[a] + ny * positions[a + 1] + nz * positions[a + 2];
-                const same = slopes.find((slope) => slope.nx * nx + slope.ny * ny + slope.nz * nz > 0.99985 && Math.abs(slope.d - d) < 0.005);
-                if (same !== undefined)
-                    same.area += twice / 2;
-                else
+                const x = nx * 25, z = nz * 25, h = d * 64;
+                const ix = Math.floor(x), iz = Math.floor(z), ih = Math.floor(h);
+                // Keep the original first matching plane even across neighboring cells.
+                let first = slopes.length;
+                for (let mask = 0; mask < 8; mask += 1) {
+                    const key = hash3(mask & 1 ? neighbor(x) : ix, mask & 2 ? neighbor(z) : iz, mask & 4 ? neighbor(h) : ih);
+                    const candidates = buckets.get(key);
+                    if (!candidates)
+                        continue;
+                    for (const index of candidates) {
+                        if (index >= first)
+                            break;
+                        const s = slopes[index];
+                        if (s.nx * nx + s.ny * ny + s.nz * nz > 0.99985 && Math.abs(s.d - d) < 0.005) {
+                            first = index;
+                            break;
+                        }
+                    }
+                }
+                if (first < slopes.length)
+                    slopes[first].area += twice / 2;
+                else {
+                    const key = hash3(ix, iz, ih);
+                    const bucket = buckets.get(key);
+                    if (bucket)
+                        bucket.push(first);
+                    else
+                        buckets.set(key, [first]);
                     slopes.push({ nx, ny, nz, d, area: twice / 2 });
+                }
             }
         }
     }

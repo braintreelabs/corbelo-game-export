@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { openingsAlong, walkable } from "../src/checks.js";
 import { encodeGlb } from "../src/glb-write.js";
 import {
   ASSET_BUDGETS,
@@ -538,6 +539,18 @@ describe("player fit: openings", () => {
     expect(Math.abs(door!.heightMeters - 2.2)).toBeLessThanOrEqual(2 * cell);
   });
 
+  it("keeps a jamb exactly on a grid line in the occupied column", () => {
+    const quad = (x0: number, y0: number, x1: number, y1: number) => ({
+      positions: Float64Array.of(x0, y0, 0, x1, y0, 0, x1, y1, 0, x0, y1, 0),
+      indices: [0, 1, 2, 0, 2, 3],
+    });
+    const wall = [quad(0, 0, 2.125, 2), quad(2.81, 0, 4.25, 2), quad(0, 2, 4.25, 2.25)];
+    const player = { ...PLAYER_PROFILES.godot4, capsuleRadiusM: 0.35, capsuleHeightM: 1.8 };
+    const { openings } = openingsAlong(wall, "z", [0, 0, 0], [4.25, 2.25, 0], player);
+    expect(openings).toHaveLength(1);
+    expect(openings[0]).toMatchObject({ widthMeters: 0.6641, fits: false, walkIn: false });
+  });
+
   it("finds the opening whichever way the asset is turned, and in a body of touching parts", () => {
     const turnedFrame = check("player-openings", asset(quarterTurn(frame).positions));
     expect(turnedFrame.status).toBe("pass");
@@ -654,6 +667,16 @@ describe("player fit: ramps", () => {
     expect(ramps.values.ramps[0]).toMatchObject({ walkable: false });
     expect(ramps.message).toContain("steeper than the 45 degrees");
     expect(check("player-ramps", steep, { expect: { ramp: true } }).status).toBe("fail");
+  });
+
+  it("groups near-coplanar slopes across cell boundaries in input order", () => {
+    // The final triangle is within 5 mm of both planes and belongs to the first.
+    const slope = (d: number, width = 1) => {
+      const y = d * Math.SQRT2;
+      return { positions: Float64Array.of(0, y, 0, 0, y, width, 1, y + 1, 0), indices: [0, 1, 2] };
+    };
+    const result = walkable([slope(-0.004), slope(0.004, 2), slope(0)], -1, PLAYER_PROFILES.godot4);
+    expect(result.ramps.map((r) => r.areaSquareMeters)).toEqual([1.414214, 1.414214]);
   });
 
   it("goes by the player: 45 degrees is walkable in Godot and Unity, and a hair too steep for Unreal", () => {
