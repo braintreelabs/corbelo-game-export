@@ -213,3 +213,90 @@ describe("GLB reader", () => {
     expect(refusal(() => readAccessor(document, 2))).toContain("sparse");
   });
 });
+
+describe("GLB layout and triangle validation", () => {
+  it("requires a complete file, ordered standard chunks and aligned boundaries, while skipping extension chunks", () => {
+    const glb = encodeGlb({ asset: { version: "2.0" } }, new Uint8Array());
+    const append = (kind: number) => {
+      const extended = new Uint8Array(glb.length + 8);
+      extended.set(glb);
+      const view = new DataView(extended.buffer);
+      view.setUint32(8, extended.length, true);
+      view.setUint32(glb.length + 4, kind, true);
+      return extended;
+    };
+    expect(readGlb(append(0x12345678)).json.asset.version).toBe("2.0");
+    expect(refusal(() => readGlb(append(0x004e4942)))).toContain("binary chunk");
+    expect(refusal(() => readGlb(append(0x4e4f534a)))).toContain("single JSON");
+    const extra = append(0);
+    new DataView(extra.buffer).setUint32(8, glb.length, true);
+    expect(refusal(() => readGlb(extra))).toContain("length");
+    const partial = extra.slice(0, -4);
+    new DataView(partial.buffer).setUint32(8, partial.length, true);
+    expect(refusal(() => readGlb(partial))).toContain("incomplete");
+    const bad = glb.slice();
+    bad[12] = bad[12]! - 1;
+    expect(refusal(() => readGlb(bad))).toContain("boundary");
+    expect(refusal(() => readGlb(encodeGlb({ asset: { version: "1.0" } }, new Uint8Array())))).toContain("2.0");
+  });
+
+  it("skips alignment bytes between matrix columns and permits a final unpadded column", () => {
+    const data = Uint8Array.of(1, 2, 3, 99, 4, 5, 6, 99, 7, 8, 9, 99,
+      10, 11, 12, 99, 13, 14, 15, 99, 16, 17, 18);
+    const doc = readGlb(encodeGlb({
+      asset: { version: "2.0" },
+      buffers: [{ byteLength: data.length }],
+      bufferViews: [{ buffer: 0, byteLength: data.length }],
+      accessors: [{ bufferView: 0, count: 2, type: "MAT3", componentType: 5121 }],
+    }, data));
+    expect([...readAccessor(doc, 0, { maxDecodedBytes: 18 })]).toEqual(Array.from({ length: 18 }, (_, i) => i + 1));
+    expect(refusal(() => readAccessor(doc, 0, { maxDecodedBytes: 17 }))).toContain("byte limit");
+    doc.json.bufferViews![0]!.byteLength--;
+    expect(refusal(() => readAccessor(doc, 0))).toContain("past the end");
+    doc.json.bufferViews![0]!.byteStride = 9;
+    expect(refusal(() => readAccessor(doc, 0))).toContain("stride");
+  });
+
+  it("refuses nonfinite coordinates and malformed translations before mesh checks", () => {
+    const { glb } = exportGameGlb({ bodies: [{ name: "block", positions: block.positions }], source: MM_Z_UP });
+    const doc = readGlb(glb);
+    const pos = doc.json.accessors![1]!;
+    const data = doc.json.bufferViews![pos.bufferView!]!;
+    const view = new DataView(doc.bin.buffer, doc.bin.byteOffset);
+    const offset = (data.byteOffset ?? 0) + (pos.byteOffset ?? 0);
+    view.setFloat32(offset, Infinity, true);
+    expect(refusal(() => readPack(doc))).toContain("Nonfinite");
+    view.setFloat32(offset, 0, true);
+    doc.json.nodes![doc.json.scenes![0]!.nodes![0]!]!.translation = [1, 2];
+    expect(refusal(() => readPack(doc))).toContain("translation");
+  });
+
+  it("decodes normalized UVs, verifies attributes and keeps each surface's indices local", () => {
+    const data = Uint8Array.of(0, 255, 255, 0, 128, 0, 0, 1, 2);
+    const primitive = { attributes: { POSITION: 0, TEXCOORD_0: 1 }, indices: 2 };
+    const doc = readGlb(encodeGlb({
+      asset: { version: "2.0" }, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+      meshes: [{ primitives: [primitive, primitive] }], buffers: [{ byteLength: data.length }],
+      bufferViews: [{ buffer: 0, byteLength: data.length }],
+      accessors: [
+        { count: 3, type: "VEC3", componentType: 5126 },
+        { bufferView: 0, count: 3, type: "VEC2", componentType: 5121, normalized: true },
+        { bufferView: 0, byteOffset: 6, count: 3, type: "SCALAR", componentType: 5121 },
+      ],
+    }, data));
+    const body = readPack(doc).bodies[0]!;
+    expect([...body.indices]).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(body.texcoords[1]).toBe(1);
+    expect(body.texcoords[4]).toBeCloseTo(128 / 255);
+    doc.bin[8] = 3;
+    expect(refusal(() => readPack(doc))).toContain("outside its surface");
+    doc.bin[8] = 2;
+    doc.json.accessors![2]!.count = 2;
+    expect(refusal(() => readPack(doc))).toContain("three corners");
+    doc.json.accessors![2]!.count = 3;
+    doc.json.accessors![1]!.count = 2;
+    expect(refusal(() => readPack(doc))).toContain("VEC2");
+    doc.json.meshes![0]!.primitives[0]!.mode = 1;
+    expect(refusal(() => readPack(doc))).toContain("triangles");
+  });
+});
