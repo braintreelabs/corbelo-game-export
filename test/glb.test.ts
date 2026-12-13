@@ -271,26 +271,48 @@ describe("GLB layout and triangle validation", () => {
     expect(refusal(() => readPack(doc))).toContain("translation");
   });
 
-  it("decodes normalized UVs, verifies attributes and keeps each surface's indices local", () => {
-    const data = Uint8Array.of(0, 255, 255, 0, 128, 0, 0, 1, 2);
+  it.each([5121, 5123])("decodes normalized UVs (%i) and keeps each surface's indices local", async (componentType) => {
+    // XYZ and UV share a 16-byte vertex stride. Indices use a separate view.
+    const data = new Uint8Array(51);
+    const view = new DataView(data.buffer);
+    view.setFloat32(16, 1, true);
+    view.setFloat32(36, 1, true);
+    const max = componentType === 5121 ? 255 : 65535;
+    const half = (max + 1) / 2;
+    if (componentType === 5121) {
+      data[13] = max;
+      data[28] = max;
+      data[44] = half;
+    } else {
+      view.setUint16(14, max, true);
+      view.setUint16(28, max, true);
+      view.setUint16(44, half, true);
+    }
+    data.set([0, 1, 2], 48);
     const primitive = { attributes: { POSITION: 0, TEXCOORD_0: 1 }, indices: 2 };
-    const doc = readGlb(encodeGlb({
-      asset: { version: "2.0" }, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+    const glb = encodeGlb({
+      asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
       meshes: [{ primitives: [primitive, primitive] }], buffers: [{ byteLength: data.length }],
-      bufferViews: [{ buffer: 0, byteLength: data.length }],
-      accessors: [
-        { count: 3, type: "VEC3", componentType: 5126 },
-        { bufferView: 0, count: 3, type: "VEC2", componentType: 5121, normalized: true },
-        { bufferView: 0, byteOffset: 6, count: 3, type: "SCALAR", componentType: 5121 },
+      bufferViews: [
+        { buffer: 0, byteLength: 48, byteStride: 16, target: 34962 },
+        { buffer: 0, byteOffset: 48, byteLength: 3, target: 34963 },
       ],
-    }, data));
+      accessors: [
+        { bufferView: 0, count: 3, type: "VEC3", componentType: 5126, min: [0, 0, 0], max: [1, 1, 0] },
+        { bufferView: 0, byteOffset: 12, count: 3, type: "VEC2", componentType, normalized: true },
+        { bufferView: 1, count: 3, type: "SCALAR", componentType: 5121 },
+      ],
+    }, data);
+    const report = await validateBytes(glb);
+    expect(report.issues).toMatchObject({ numErrors: 0, numWarnings: 0 });
+    const doc = readGlb(glb);
     const body = readPack(doc).bodies[0]!;
     expect([...body.indices]).toEqual([0, 1, 2, 3, 4, 5]);
     expect(body.texcoords[1]).toBe(1);
-    expect(body.texcoords[4]).toBeCloseTo(128 / 255);
-    doc.bin[8] = 3;
+    expect(body.texcoords[4]).toBeCloseTo(half / max, 6);
+    doc.bin[50] = 3;
     expect(refusal(() => readPack(doc))).toContain("outside its surface");
-    doc.bin[8] = 2;
+    doc.bin[50] = 2;
     doc.json.accessors![2]!.count = 2;
     expect(refusal(() => readPack(doc))).toContain("three corners");
     doc.json.accessors![2]!.count = 3;
