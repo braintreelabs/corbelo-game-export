@@ -1,6 +1,6 @@
 import { refuse } from "./errors.js";
 import { packReadLimits } from "./pack-read-limits.js";
-import { crc32 } from "./zip.js";
+import { crc32, zipPathKey } from "./zip.js";
 const END = 0x06054b50;
 const CENTRAL = 0x02014b50;
 const LOCAL = 0x04034b50;
@@ -72,10 +72,11 @@ export function readZip(archive, options = {}) {
         at = next;
         // A folder: a name that ends in "/" and holds nothing.
         const folder = name.endsWith("/") && bytes === 0;
-        const parts = (folder ? name.slice(0, -1) : name).split("/");
-        if (parts.length > limits.maxDepth)
+        const path = folder ? name.slice(0, -1) : name;
+        if (path.split("/").length > limits.maxDepth)
             refuse("BAD_ZIP", "An archive path has too many components.");
-        if (name === "" || name.includes("\\") || name.includes(":") || /[\u0000-\u001f]/.test(name) || parts.some((part) => part === "" || part === "." || part === "..")) {
+        const key = zipPathKey(path);
+        if (key === null) {
             refuse("BAD_ZIP", `The archive holds a file named ${JSON.stringify(name)}, which is not a path that stays in the folder it is unpacked into.`);
         }
         if (folder)
@@ -83,9 +84,9 @@ export function readZip(archive, options = {}) {
         totalBytes += bytes;
         if (bytes > limits.maxFileBytes || totalBytes > limits.maxTotalBytes)
             refuse("BAD_ZIP", "The unpacked files exceed the byte limit.");
-        if (seen.has(name.toLowerCase()))
+        if (seen.has(key))
             refuse("BAD_ZIP", `The archive holds two files named "${name}".`);
-        seen.add(name.toLowerCase());
+        seen.add(key);
         if ((flags & FLAG_ENCRYPTED) !== 0)
             refuse("BAD_ZIP", `"${name}" is encrypted, which is not read here.`);
         if (packed === 0xffffffff || bytes === 0xffffffff || local === 0xffffffff)

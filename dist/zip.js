@@ -25,6 +25,13 @@ export function crc32(data) {
         crc = table[(crc ^ data[at]) & 0xff] ^ (crc >>> 8);
     return (crc ^ 0xffffffff) >>> 0;
 }
+/** ZIP paths are relative on every platform. Preserve spelling, but compare
+ * canonical equivalents as one file on case-insensitive filesystems. */
+export function zipPathKey(path) {
+    if (/[\\:\u0000-\u001f]/.test(path) || path.split("/").some((part) => part === "" || part === "." || part === ".."))
+        return null;
+    return path.normalize("NFC").toLowerCase();
+}
 /**
  * Writes files into one ZIP archive. Files are stored as they are, not compressed: a GLB is
  * mostly numbers that compress little, and storing needs no compressor. Files keep the order
@@ -41,13 +48,13 @@ export function writeZip(entries) {
         if (typeof entry !== "object" || entry === null || typeof entry.name !== "string" || !(entry.bytes instanceof Uint8Array)) {
             refuse("BAD_PACK", `File ${at} of the archive must be { name, bytes } with bytes as a Uint8Array.`);
         }
-        const parts = entry.name.split("/");
-        if (entry.name === "" || entry.name.includes("\\") || /[\u0000-\u001f]/.test(entry.name) || parts.some((part) => part === "" || part === "." || part === "..")) {
-            refuse("BAD_PACK", `"${entry.name}" is not a path a ZIP can hold safely: use names with "/" between folders, and no "..", "." or empty part.`);
+        const key = zipPathKey(entry.name);
+        if (key === null) {
+            refuse("BAD_PACK", `"${entry.name}" is not a path a ZIP can hold safely: use relative names with "/" between folders and no ":" or empty part.`);
         }
-        if (seen.has(entry.name.toLowerCase()))
+        if (seen.has(key))
             refuse("BAD_PACK", `Two files of the archive are named "${entry.name}".`);
-        seen.add(entry.name.toLowerCase());
+        seen.add(key);
         const name = encoder.encode(entry.name);
         if (name.length > 0xffff)
             refuse("BAD_PACK", `The file name "${entry.name.slice(0, 40)}..." is too long for a ZIP.`);

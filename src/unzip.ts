@@ -1,6 +1,6 @@
 import { refuse } from "./errors.js";
 import { packReadLimits, type PackReadLimits } from "./pack-read-limits.js";
-import { crc32, type ZipEntry } from "./zip.js";
+import { crc32, zipPathKey, type ZipEntry } from "./zip.js";
 
 export interface ReadZipOptions {
   limits?: Partial<PackReadLimits>;
@@ -75,16 +75,17 @@ export function readZip(archive: Uint8Array, options: ReadZipOptions = {}): ZipE
     at = next;
     // A folder: a name that ends in "/" and holds nothing.
     const folder = name.endsWith("/") && bytes === 0;
-    const parts = (folder ? name.slice(0, -1) : name).split("/");
-    if (parts.length > limits.maxDepth) refuse("BAD_ZIP", "An archive path has too many components.");
-    if (name === "" || name.includes("\\") || name.includes(":") || /[\u0000-\u001f]/.test(name) || parts.some((part) => part === "" || part === "." || part === "..")) {
+    const path = folder ? name.slice(0, -1) : name;
+    if (path.split("/").length > limits.maxDepth) refuse("BAD_ZIP", "An archive path has too many components.");
+    const key = zipPathKey(path);
+    if (key === null) {
       refuse("BAD_ZIP", `The archive holds a file named ${JSON.stringify(name)}, which is not a path that stays in the folder it is unpacked into.`);
     }
     if (folder) continue;
     totalBytes += bytes;
     if (bytes > limits.maxFileBytes || totalBytes > limits.maxTotalBytes) refuse("BAD_ZIP", "The unpacked files exceed the byte limit.");
-    if (seen.has(name.toLowerCase())) refuse("BAD_ZIP", `The archive holds two files named "${name}".`);
-    seen.add(name.toLowerCase());
+    if (seen.has(key)) refuse("BAD_ZIP", `The archive holds two files named "${name}".`);
+    seen.add(key);
     if ((flags & FLAG_ENCRYPTED) !== 0) refuse("BAD_ZIP", `"${name}" is encrypted, which is not read here.`);
     if (packed === 0xffffffff || bytes === 0xffffffff || local === 0xffffffff) refuse("BAD_ZIP", `"${name}" uses the 64-bit extension, which is not read here.`);
     if (local + 30 > directory || view.getUint32(local, true) !== LOCAL) refuse("BAD_ZIP", `"${name}" is not where the archive's directory says.`);

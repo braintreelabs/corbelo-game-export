@@ -158,6 +158,17 @@ describe("readZip", () => {
     }
   });
 
+  it("keeps writer and reader path rules in sync across platforms", () => {
+    const bytes = text("model");
+    const aliases = [{ name: "Café/part.glb", bytes }, { name: "Cafe\u0301/PART.glb", bytes }];
+    for (const entries of [[{ name: "group:one/part.glb", bytes }], aliases]) {
+      expect(refusal(() => writeZip(entries)).code).toBe("BAD_PACK");
+      expect(refusal(() => readZip(zipOf(entries))).code).toBe("BAD_ZIP");
+    }
+    const single = [aliases[1]!];
+    expect(readZip(writeZip(single))).toEqual(single);
+  });
+
   it("reads back what writeZip wrote, in order", () => {
     expect(readZip(writeZip(files))).toEqual(files);
   });
