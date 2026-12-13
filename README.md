@@ -1729,15 +1729,15 @@ The package is marked `"sideEffects": false` and does no work when it is importe
 | `exportGameGlb` | 31,394 bytes | 12,506 |
 | `readPack` | 6,409 | 3,064 |
 | `exportGameAsset` | 55,795 | 22,080 |
-| `checkGameAsset` | 31,419 | 12,857 |
-| `exportGamePack` | 93,531 | 36,683 |
-| `readZip` | 4,110 | 1,836 |
+| `checkGameAsset` | 32,062 | 13,217 |
+| `exportGamePack` | 94,173 | 37,034 |
+| `readZip` | 4,127 | 1,862 |
 | `verifyPack` | 6,581 | 2,957 |
 | `planInstall` | 3,379 | 1,526 |
-| `checkKit` | 112,182 | 43,304 |
+| `checkKit` | 112,599 | 43,545 |
 | `exportBlockout` | 83,378 | 32,218 |
-| `exportKitPack` | 141,417 | 54,057 |
-| everything | 167,466 | 62,851 |
+| `exportKitPack` | 142,059 | 54,422 |
+| everything | 167,986 | 63,203 |
 
 The [message catalog](#message-keys) is an entry of its own, `corbelo-game-export/messages`, and none of the imports above carries it:
 
@@ -1777,6 +1777,7 @@ These are chosen, not waiting to be done.
 - The add-on imports packs written for `godot4` only, makes a kit's mesh library from full detail only, and writes a scene, a material file and a `GridMap` scene once and never again. A new detail level distance applies to a file the next time Godot imports it.
 - `install` reads archives of one part, without the 64-bit extension and without encryption, and tracks only the files a manifest lists. What an engine writes next to them, like Godot's `.import` files, is the project's own.
 - All bodies in one export, their detail levels included, must fit under the triangle limit together.
+- ZIP paths use relative names and forward slashes. Both the reader and writer reject colons, backslashes, control characters and empty, `.` or `..` components. Names must be unique after Unicode NFC normalization and lowercasing.
 - The ZIP writer builds the archive in memory, stores files without compression and uses the ZIP32 format.
 - Readers accept STL and GLB files up to 256 MiB. GLB meshes share a 512 MiB decoded array budget across the model, with up to 65,536 mesh nodes and 65,536 primitives. JSON metadata, job descriptions and lock files accept up to 16 MiB and 64 levels of nesting.
 - Pack imports accept up to 512 MiB of archive bytes and 512 MiB of unpacked files, with 256 MiB per file, 4,096 entries and 16 path components. Each listed model or scene must be a GLB directly beside the manifest. Files referenced by a job share the total byte and file count limits. Callers can supply smaller limits when running on smaller machines.
