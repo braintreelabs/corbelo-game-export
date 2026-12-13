@@ -74,6 +74,18 @@ describe("STL reader", () => {
     expect(run(asciiStl(shape.positions))).toEqual(run(binaryStl(shape.positions)));
   });
 
+  it("requires finite vertex coordinates in the returned float32 positions", () => {
+    const triangle = (x: number) => [0, 0, 0, 1, 0, 0, x, 1, 0];
+    for (const bad of [NaN, Infinity, -Infinity]) {
+      expect(refusal(binaryStl(triangle(bad)))).toContain("coordinate");
+    }
+    for (const bad of [1e40, -1e40, Infinity]) {
+      expect(refusal(asciiStl(triangle(bad)))).toContain("coordinate");
+    }
+    const valid = triangle(1e30);
+    expect(readStl(asciiStl(valid)).positions).toEqual(readStl(binaryStl(valid)).positions);
+  });
+
   it("refuses a binary file that was cut short", () => {
     expect(refusal(binaryStl(shape.positions).subarray(0, 1000))).toContain("its header says 44 triangles, which does not match its 1000 bytes");
   });

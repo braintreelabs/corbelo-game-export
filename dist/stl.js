@@ -3,9 +3,14 @@ import { refuse } from "./errors.js";
 const BINARY_HEADER_BYTES = 84;
 const BINARY_TRIANGLE_BYTES = 50;
 const MAX_STL_TRIANGLES = Math.floor((MODEL_FILE_BYTES - BINARY_HEADER_BYTES) / BINARY_TRIANGLE_BYTES);
+function coordinate(value) {
+    if (!Number.isFinite(value))
+        refuse("BAD_STL", "Non-finite STL coordinate.");
+    return value;
+}
 export function readStl(data, limits = {}) {
     if (!(data instanceof Uint8Array))
-        refuse("BAD_STL", "An STL file must be given as a Uint8Array.");
+        refuse("BAD_STL", "Expected STL bytes as a Uint8Array.");
     if (data.length > checkedLimit(limits.maxBytes ?? MODEL_FILE_BYTES, MODEL_FILE_BYTES))
         refuse("BAD_STL", "The STL exceeds the file byte limit.");
     const maxTriangles = checkedLimit(limits.maxTriangles ?? MAX_STL_TRIANGLES, MAX_STL_TRIANGLES);
@@ -20,7 +25,7 @@ export function readStl(data, limits = {}) {
                 // Each record is a normal (skipped), three vertices and two attribute bytes.
                 const at = BINARY_HEADER_BYTES + t * BINARY_TRIANGLE_BYTES + 12;
                 for (let k = 0; k < 9; k += 1)
-                    positions[t * 9 + k] = view.getFloat32(at + k * 4, true);
+                    positions[t * 9 + k] = coordinate(view.getFloat32(at + k * 4, true));
             }
             return { positions, triangles, format: "binary", name: null };
         }
@@ -30,7 +35,7 @@ export function readStl(data, limits = {}) {
     if (header === null) {
         refuse("BAD_STL", data.length >= BINARY_HEADER_BYTES
             ? `This is not an STL file: it does not start with "solid", and as a binary STL its header says ${view.getUint32(80, true)} triangles, which does not match its ${data.length} bytes.`
-            : "This is not an STL file: it is too short to be binary and does not start with \"solid\".");
+            : "STL is too short to be binary and lacks the \"solid\" header.");
     }
     const values = [];
     // Solid names are free text, even when they contain a word like "vertex".
@@ -64,10 +69,10 @@ export function readStl(data, limits = {}) {
             refuse("BAD_STL", `ASCII STL: facet ${facets} has more than three vertices.`);
         for (let k = 0; k < 3; k += 1) {
             const word = words.exec(geometry)?.[0];
-            const value = word === undefined || word === "" ? NaN : Number(word);
+            const value = Number(word);
             if (Number.isNaN(value))
-                refuse("BAD_STL", `ASCII STL: vertex ${Math.floor(values.length / 3) + 1} has a coordinate that is not a number (${JSON.stringify(word ?? "")}).`);
-            values.push(value);
+                refuse("BAD_STL", `ASCII STL: vertex ${Math.floor(values.length / 3) + 1} has a coordinate that is not a number (${JSON.stringify(word?.slice(0, 40) ?? "")}).`);
+            values.push(coordinate(Math.fround(value)));
         }
     }
     finishFacet();

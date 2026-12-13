@@ -1368,7 +1368,7 @@ const stl = readStl(bytes);                 // { positions, triangles, format, n
 
 `readPack` returns each body's name, translation, positions, normals, indices and material, and `texcoords` (u, v per vertex, empty when the file has none). It returns bodies at full detail only: collision shapes, lower detail levels and attach points are not bodies, and the facts say which nodes and meshes they are. To read one of those, use its `mesh` from the facts with `readGlb` and `readAccessor`. For a body with several colours, `positions`, `normals` and `indices` hold every primitive one after another, `surfaces` says where each primitive's vertices and triangles start and which material it has, and `material` is the first one. `readPack` accepts triangle primitives (mode 4 or omitted) with float positions and optional float normals. Convert strips, fans and other primitive modes to triangles before import. It reads the files this package writes and other plain GLB files, refuses sparse accessors and external buffers, and does not decode compressed meshes.
 
-`readStl` reads binary and ASCII STL. It returns triangle soup, ready to use as a body's `positions`.
+`readStl` reads binary and ASCII STL. It returns triangle soup, ready to use as a body's `positions`. Every vertex coordinate must fit in a finite 32-bit float.
 
 Version 0.1.9 checks GLB chunk boundaries, triangle indices and the sizes of the arrays before reading geometry. `readAccessor` skips matrix column padding and returns raw components. `readPack` converts normalized unsigned byte and unsigned short texture coordinates to values from 0 to 1.
 
@@ -1737,7 +1737,7 @@ The package is marked `"sideEffects": false` and does no work when it is importe
 | `checkKit` | 112,229 | 43,362 |
 | `exportBlockout` | 83,378 | 32,218 |
 | `exportKitPack` | 141,470 | 54,140 |
-| everything | 167,397 | 62,917 |
+| everything | 167,460 | 62,946 |
 
 The [message catalog](#message-keys) is an entry of its own, `corbelo-game-export/messages`, and none of the imports above carries it:
 
